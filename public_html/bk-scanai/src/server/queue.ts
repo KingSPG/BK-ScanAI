@@ -11,10 +11,14 @@ import {
   generateDocumentEmbedding,
 } from './aiExtractor.ts';
 import {
+  createNotification,
   getDocumentById,
+  getDocumentByIdAdmin,
   getExistingInvoiceSignatures,
+  getPlatformConfig,
   getSettings,
   insertDocument,
+  listQueueDocumentsAdmin,
   updateDocument,
   UPLOAD_ROOT_DIR,
 } from './db.ts';
@@ -64,6 +68,7 @@ interface JobQueueItem {
 }
 
 const pendingQueue: JobQueueItem[] = [];
+const cancelledDocIds = new Set<string>();
 let activeWorkers = 0;
 
 function appendHistory(
@@ -87,11 +92,16 @@ function appendHistory(
 
 async function processSingleJob(job: JobQueueItem): Promise<void> {
   const startTime = Date.now();
-  const settings = await getSettings(job.userUid);
-  const doc = await getDocumentById(job.documentId, job.userUid);
+  const [settings, platformConfig, doc] = await Promise.all([
+    getSettings(job.userUid),
+    getPlatformConfig(),
+    getDocumentById(job.documentId, job.userUid),
+  ]);
   if (!doc) return;
 
   let history: ProcessingHistoryEvent[] = [...doc.processingHistory];
+
+  const isCancelled = () => cancelledDocIds.has(job.documentId);
 
   const emitProgress = async (
     status: DocumentRecord['status'],
@@ -99,6 +109,7 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
     currentStage: string,
     patch?: Partial<DocumentRecord>
   ) => {
+    if (isCancelled() && status !== 'cancelled') return;
     const updated = await updateDocument(job.documentId, job.userUid, {
       status,
       progressPercent,
@@ -111,6 +122,11 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
     }
   };
 
+  if (isCancelled()) {
+    cancelledDocIds.delete(job.documentId);
+    return;
+  }
+
   try {
     const parseStart = Date.now();
     history = appendHistory(
@@ -122,11 +138,20 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
     await emitProgress('parsing', 20, 'Document Parsing');
 
     const parsed = await parseDocumentBuffer(job.buffer, job.filename, job.fileType, {
-      maxPagesPerChunk: settings.maxPagesPerChunk,
+      maxPagesPerChunk:
+        platformConfig.documentProcessing.maxPagesPerChunk || settings.maxPagesPerChunk,
+      processingPolicy: platformConfig.documentProcessing,
+      ocrConfig: platformConfig.ocr,
+      spreadsheetConfig: platformConfig.spreadsheet,
       onProgress: (pct, msg) => {
         void emitProgress('parsing', pct, msg);
       },
     });
+
+    if (isCancelled()) {
+      cancelledDocIds.delete(job.documentId);
+      return;
+    }
 
     const parseDuration = Date.now() - parseStart;
     history = appendHistory(
@@ -145,8 +170,8 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
       'OCR & Data Extraction',
       'info',
       parsed.needsOcr
-        ? 'Invoking Gemini multimodal OCR & structured extraction'
-        : 'Extracting structured financial fields with Gemini AI'
+        ? `Invoking AI multimodal OCR (${platformConfig.ocr.defaultEngine}) & structured extraction`
+        : 'Extracting structured financial fields with configured AI engine'
     );
     await emitProgress('extracting', 55, 'OCR & Data Extraction', {
       pageCount: parsed.pageCount,
@@ -159,7 +184,18 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
       spreadsheetRows: parsed.spreadsheetRows,
     });
 
-    const aiRes = await extractStructuredDataWithAI(parsed, job.filename);
+    const uploadModelOverride = platformConfig.dashboard.modules.upload.aiModelOverride ?? null;
+    const aiRes = await extractStructuredDataWithAI(parsed, job.filename, {
+      userUid: job.userUid,
+      documentId: job.documentId,
+      modelOverride: uploadModelOverride,
+    });
+
+    if (isCancelled()) {
+      cancelledDocIds.delete(job.documentId);
+      return;
+    }
+
     const extracted = aiRes.extracted;
     const finalTranscript = aiRes.ocrTranscript || parsed.extractedText;
 
@@ -169,11 +205,14 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
     }
 
     const extractDuration = Date.now() - extractStart;
+    const providerTag = aiRes.providerUsed
+      ? ` via ${aiRes.providerUsed}${aiRes.failoverTriggered ? ' (failover)' : ''}`
+      : '';
     history = appendHistory(
       history,
       'OCR & Data Extraction',
       'success',
-      `Extracted ${extracted.lineItems.length} line item(s) (confidence ${Math.round(extracted.extractionConfidence * 100)}%)`,
+      `Extracted ${extracted.lineItems.length} line item(s) (confidence ${Math.round(extracted.extractionConfidence * 100)}%)${providerTag}`,
       extractDuration
     );
 
@@ -185,6 +224,14 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
     });
 
     const existingSigs = await getExistingInvoiceSignatures(job.userUid);
+    const effectiveSettings = {
+      ...settings,
+      ocrConfidenceThreshold:
+        platformConfig.documentProcessing.ocrConfidenceThreshold || settings.ocrConfidenceThreshold,
+      mathTolerance: platformConfig.documentProcessing.mathTolerance ?? settings.mathTolerance,
+      autoFlagDuplicates: platformConfig.documentProcessing.autoFlagDuplicates,
+    };
+
     const validation = validateExtractedInvoice(extracted, {
       documentId: job.documentId,
       fileHash: parsed.fileHash,
@@ -192,7 +239,8 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
       imageQualityScore: parsed.imageQualityScore,
       qualityWarnings: parsed.qualityWarnings,
       existingDocuments: existingSigs,
-      settings,
+      settings: effectiveSettings,
+      validationConfig: platformConfig.validationConfig,
     });
 
     const valDuration = Date.now() - valStart;
@@ -205,6 +253,11 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
         : 'All validation rules passed',
       valDuration
     );
+
+    if (isCancelled()) {
+      cancelledDocIds.delete(job.documentId);
+      return;
+    }
 
     await emitProgress('validating', 92, 'Saving Record');
     const embedInput = [
@@ -221,6 +274,7 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
     const embedding = await generateDocumentEmbedding(embedInput);
 
     const totalMs = Date.now() - startTime;
+    const autoApprove = platformConfig.documentProcessing.autoApproveCleanDocs;
     const finalStatus: DocumentRecord['status'] = validation.requiresReview
       ? 'needs_review'
       : 'completed';
@@ -228,7 +282,7 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
       history,
       'Saved',
       'success',
-      `Indexed and persisted in ${(totalMs / 1000).toFixed(2)}s`,
+      `Indexed and persisted in ${(totalMs / 1000).toFixed(2)}s${autoApprove && !validation.requiresReview ? ' (auto-approved)' : ''}`,
       totalMs
     );
 
@@ -256,6 +310,10 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
       broadcastEvent(job.userUid, 'document:completed', finalDoc);
     }
   } catch (err) {
+    if (isCancelled()) {
+      cancelledDocIds.delete(job.documentId);
+      return;
+    }
     const errMsg = err instanceof Error ? err.message : 'Unexpected document processing error';
     const totalMs = Date.now() - startTime;
     history = appendHistory(history, 'Processing Failed', 'error', errMsg, totalMs);
@@ -267,21 +325,34 @@ async function processSingleJob(job: JobQueueItem): Promise<void> {
       processingTimeMs: totalMs,
       errorMessage: errMsg,
     }).catch(() => null);
+
+    if (platformConfig.notificationTemplates.failedDocAlertEnabled) {
+      await createNotification({
+        targetUid: job.userUid,
+        title: `Document Processing Failed: ${job.filename}`,
+        message: errMsg,
+        type: 'alert',
+      }).catch(() => undefined);
+    }
+
     if (failedDoc) {
       broadcastEvent(job.userUid, 'document:failed', failedDoc);
     }
+  } finally {
+    cancelledDocIds.delete(job.documentId);
   }
 }
 
 async function drainQueue(): Promise<void> {
   let maxConcurrency = 2;
-  if (pendingQueue.length > 0) {
-    try {
-      const s = await getSettings(pendingQueue[0].userUid);
-      maxConcurrency = Math.max(1, Math.min(5, s.batchConcurrency || 2));
-    } catch {
-      maxConcurrency = 2;
-    }
+  try {
+    const cfg = await getPlatformConfig();
+    maxConcurrency = Math.max(
+      1,
+      Math.min(8, cfg.queueConfig.workerConcurrency || cfg.documentProcessing.batchConcurrency || 2)
+    );
+  } catch {
+    maxConcurrency = 2;
   }
 
   while (activeWorkers < maxConcurrency && pendingQueue.length > 0) {
@@ -381,6 +452,7 @@ export async function reprocessExistingDocument(
     );
   }
 
+  cancelledDocIds.delete(id);
   const buffer = fs.readFileSync(existing.storagePath);
   const history = appendHistory(
     existing.processingHistory,
@@ -411,6 +483,84 @@ export async function reprocessExistingDocument(
   });
 
   return updated;
+}
+
+export async function getLiveQueueStatusAdmin() {
+  const [docs, cfg] = await Promise.all([listQueueDocumentsAdmin(120), getPlatformConfig()]);
+  return {
+    activeWorkers,
+    pendingInMemory: pendingQueue.length,
+    workerConcurrency: cfg.queueConfig.workerConcurrency,
+    maxRetries: cfg.queueConfig.maxRetries,
+    jobTimeoutMs: cfg.queueConfig.jobTimeoutMs,
+    counts: {
+      queued: docs.filter((d) => d.status === 'queued').length,
+      processing: docs.filter((d) => ['parsing', 'extracting', 'validating'].includes(d.status)).length,
+      completed: docs.filter((d) => d.status === 'completed').length,
+      needsReview: docs.filter((d) => d.status === 'needs_review').length,
+      failed: docs.filter((d) => d.status === 'failed').length,
+      cancelled: docs.filter((d) => d.status === 'cancelled').length,
+    },
+    jobs: docs.map((d) => ({
+      id: d.id,
+      userUid: d.userUid,
+      filename: d.filename,
+      fileType: d.fileType,
+      status: d.status,
+      progressPercent: d.progressPercent,
+      currentStage: d.currentStage,
+      errorMessage: d.errorMessage,
+      priority: d.priority,
+      retryCount: d.retryCount,
+      updatedAt: d.updatedAt,
+      createdAt: d.createdAt,
+    })),
+  };
+}
+
+export async function cancelQueueJobAdmin(docId: string): Promise<DocumentRecord | null> {
+  const existing = await getDocumentByIdAdmin(docId);
+  if (!existing) return null;
+  cancelledDocIds.add(docId);
+  const idx = pendingQueue.findIndex((j) => j.documentId === docId);
+  if (idx >= 0) pendingQueue.splice(idx, 1);
+
+  const history = appendHistory(
+    existing.processingHistory,
+    'Cancelled by Admin',
+    'warning',
+    'Processing job cancelled from Workshop Queue Monitor'
+  );
+  const updated = await updateDocument(docId, existing.userUid, {
+    status: 'cancelled',
+    currentStage: 'Cancelled',
+    processingHistory: history,
+    errorMessage: 'Cancelled by administrator',
+  });
+  if (updated) broadcastEvent(existing.userUid, 'document:failed', updated);
+  return updated;
+}
+
+export async function retryQueueJobAdmin(docId: string): Promise<DocumentRecord> {
+  const existing = await getDocumentByIdAdmin(docId);
+  if (!existing) throw new Error(`Document "${docId}" not found.`);
+  return reprocessExistingDocument(existing.id, existing.userUid);
+}
+
+export async function retryAllFailedJobsAdmin(): Promise<{ retried: number; skipped: number }> {
+  const docs = await listQueueDocumentsAdmin(200);
+  const targets = docs.filter((d) => d.status === 'failed' || d.status === 'cancelled');
+  let retried = 0;
+  let skipped = 0;
+  for (const d of targets) {
+    try {
+      await retryQueueJobAdmin(d.id);
+      retried++;
+    } catch {
+      skipped++;
+    }
+  }
+  return { retried, skipped };
 }
 
 export function buildRealSampleFilesForLiveIngestion(): Array<{

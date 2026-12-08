@@ -2422,4 +2422,5 @@ def _view_plugin_custom_page(
       {cb_html or f'<p>Plugin page <strong>{esc_html(title)}</strong> is registered and active inside Workshop Compatibility Bridge.</p>'}
     </div>
     """
-    return render_admin_shell(title, active_top, body, user, notice, error, active_submenu=slug if active_top != slug else "")
+    has_matching_sub = any(s["menu_slug"] == slug for s in registry.admin_submenus.get(active_top, []))
+    return render_admin_shell(title, active_top, body, user, notice, error, active_submenu=slug if has_matching_sub else "")

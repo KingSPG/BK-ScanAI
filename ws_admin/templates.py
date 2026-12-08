@@ -89,6 +89,15 @@ def _nav_icon_svg(key: str) -> str:
             '<path d="M9 3v4M15 3v4M12 17v4" stroke="#fde047" stroke-width="2" stroke-linecap="round"/>'
             '<path d="M6.5 7.5h11v4.2a5.5 5.5 0 0 1-11 0Z" fill="url(#ws_g_plg)" fill-opacity="0.32" stroke="#2dd4bf" stroke-width="1.8" stroke-linejoin="round"/>'
         )
+    elif key in ("bk-scanai-settings", "bk-scanai"):
+        inner = (
+            '<defs><linearGradient id="ws_g_bk" x1="0" y1="0" x2="1" y2="1">'
+            '<stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#2563eb"/>'
+            '</linearGradient></defs>'
+            '<rect x="3" y="3" width="7" height="7" rx="1.5" fill="url(#ws_g_bk)" fill-opacity="0.4" stroke="#38bdf8" stroke-width="1.8"/>'
+            '<rect x="14" y="3" width="7" height="7" rx="1.5" fill="url(#ws_g_bk)" fill-opacity="0.4" stroke="#38bdf8" stroke-width="1.8"/>'
+            '<rect x="3" y="14" width="18" height="7" rx="1.5" fill="url(#ws_g_bk)" fill-opacity="0.4" stroke="#60a5fa" stroke-width="1.8"/>'
+        )
     elif key == "app-studio":
         inner = (
             '<defs><linearGradient id="ws_g_stu" x1="0" y1="0" x2="1" y2="1">'
@@ -216,6 +225,30 @@ def _subnav_icon_svg(skey: str) -> str:
         "privacy": ("#fb7185", '<path d="M12 3 4 6.5v5.2c0 5.1 3.4 9.1 8 10.3 4.6-1.2 8-5.2 8-10.3V6.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'),
         "security": ("#34d399", '<rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="currentColor" stroke-width="1.8"/>'),
         "connectors": ("#fb923c", '<path d="M7 7h10v4H7zM9 11v6M15 11v6M5 17h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        # BK ScanAI Administration sub-items
+        "bk-scanai-settings": ("#38bdf8", '<rect x="3" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="14" width="18" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/>'),
+        "bk-scanai-users": ("#fbbf24", '<circle cx="9" cy="8" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M3 20v-1.5A4.5 4.5 0 0 1 7.5 14h3a4.5 4.5 0 0 1 4.5 4.5V20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        "bk-scanai-features": ("#34d399", '<rect x="3" y="6" width="18" height="12" rx="6" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="12" r="3" fill="currentColor"/>'),
+        "bk-scanai-dashboard-ui": ("#a855f7", '<rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M3 9h18M9 9v11" stroke="currentColor" stroke-width="1.8"/>'),
+        "bk-scanai-homepage": ("#f472b6", '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M3.6 9h16.8M3.6 15h16.8" stroke="currentColor" stroke-width="1.5"/>'),
+        "bk-scanai-doc-processing": ("#38bdf8", '<path d="M7 3h7l5 5v13H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 13h6M10 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        "bk-scanai-ocr": ("#22d3ee", '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7 12h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        "bk-scanai-spreadsheet": ("#10b981", '<rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16" stroke="currentColor" stroke-width="1.5"/>'),
+        "bk-scanai-ai-providers": ("#c084fc", '<path d="M12 3l2.2 5.3L19.5 10.5l-5.3 2.2L12 18l-2.2-5.3L4.5 10.5l5.3-2.2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'),
+        "bk-scanai-api-keys": ("#fb923c", '<circle cx="8" cy="15" r="4" stroke="currentColor" stroke-width="1.8"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        "bk-scanai-extraction-prompts": ("#fbbf24", '<path d="M8 9h8M8 13h6M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4 3V6a2 2 0 0 1 2-2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'),
+        "bk-scanai-validation": ("#34d399", '<path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>'),
+        "bk-scanai-cross-verify": ("#60a5fa", '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'),
+        "bk-scanai-api-admin": ("#2dd4bf", '<polyline points="8 8 4 12 8 16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16 8 20 12 16 16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'),
+        "bk-scanai-queue": ("#fbbf24", '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l3.5 2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'),
+        "bk-scanai-db-search": ("#34d399", '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13" stroke="currentColor" stroke-width="1.8"/>'),
+        "bk-scanai-billing": ("#38bdf8", '<rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M3 10h18" stroke="currentColor" stroke-width="1.8"/>'),
+        "bk-scanai-credits": ("#f59e0b", '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'),
+        "bk-scanai-roles": ("#fb7185", '<path d="M12 3 4 6.5v5.2c0 5.1 3.4 9.1 8 10.3 4.6-1.2 8-5.2 8-10.3V6.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'),
+        "bk-scanai-audit": ("#94a3b8", '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+        "bk-scanai-analytics-health": ("#22d3ee", '<path d="M3 12h4l3-7 4 14 3-7h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
+        "bk-scanai-system": ("#60a5fa", '<circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        "bk-scanai-data-entry": ("#38bdf8", '<rect x="2" y="4" width="20" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M6 8h4M12 8h6M6 12h8M6 16h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'),
     }
     color, path_html = icons.get(
         skey,
@@ -346,7 +379,27 @@ def render_admin_shell(
     ]
 
     for pm in registry.admin_menus:
-        nav_groups.append((pm["menu_slug"], pm["menu_title"], f"/ws-admin/plugin-page?slug={esc_attr(pm['menu_slug'])}", []))
+        p_slug = pm["menu_slug"]
+        raw_subs = registry.admin_submenus.get(p_slug, [])
+        mapped_subs = [
+            (
+                sub["menu_slug"],
+                sub["menu_title"],
+                f"/ws-admin/plugin-page?slug={esc_attr(sub['menu_slug'])}",
+            )
+            for sub in raw_subs
+        ]
+        group_entry = (
+            p_slug,
+            pm["menu_title"],
+            f"/ws-admin/plugin-page?slug={esc_attr(p_slug)}",
+            mapped_subs,
+        )
+        pos = pm.get("position", 80)
+        if pos <= 5 or p_slug == "bk-scanai-settings":
+            nav_groups.insert(1, group_entry)
+        else:
+            nav_groups.append(group_entry)
 
     update_dot = '<span class="ws-update-count" title="New update available">1</span>' if has_core_update else ""
 

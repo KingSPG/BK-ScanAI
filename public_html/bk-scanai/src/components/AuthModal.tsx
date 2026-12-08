@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { BkLogo } from './BkLogo.tsx';
+import { useAuth } from '../context/AuthContext.tsx';
 
 interface AuthModalProps {
   initialMode?: 'signin' | 'signup';
@@ -30,6 +31,7 @@ export function AuthModal({
   onGoogleSignIn,
   onSuccessAuth,
 }: AuthModalProps) {
+  const { signInWithEmail, signUpWithEmail, resetPassword, authError, clearAuthError } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -48,9 +50,12 @@ export function AuthModal({
 
   if (!isOpen) return null;
 
+  const displayError = errorMessage || authError;
+
   const handleGoogleClick = async () => {
     setLoading(true);
     setErrorMessage(null);
+    clearAuthError();
     try {
       await onGoogleSignIn();
       onClose();
@@ -62,9 +67,10 @@ export function AuthModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    clearAuthError();
 
     const cleanEmail = email.trim();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -93,24 +99,36 @@ export function AuthModal({
     }
 
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    const ok =
+      mode === 'signin'
+        ? await signInWithEmail(cleanEmail, password)
+        : await signUpWithEmail(cleanEmail, password, name.trim());
+    setLoading(false);
+
+    if (ok) {
       onSuccessAuth(cleanEmail, name.trim() || cleanEmail.split('@')[0]);
       onClose();
-    }, 700);
+    }
   };
 
-  const handleForgotPassword = (e: React.FormEvent) => {
+  const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMessage(null);
+    clearAuthError();
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setErrorMessage('Enter your email to receive reset instructions.');
       return;
     }
-    setForgotSuccess(true);
-    setTimeout(() => {
-      setForgotSuccess(false);
-      setForgotPasswordOpen(false);
-    }, 3000);
+    setLoading(true);
+    const ok = await resetPassword(email.trim());
+    setLoading(false);
+    if (ok) {
+      setForgotSuccess(true);
+      setTimeout(() => {
+        setForgotSuccess(false);
+        setForgotPasswordOpen(false);
+      }, 3000);
+    }
   };
 
   return (
@@ -176,10 +194,10 @@ export function AuthModal({
         {/* Modal Body */}
         <div className="px-7 py-6">
           {/* Error Message Banner */}
-          {errorMessage && (
+          {displayError && (
             <div className="mb-4 flex items-center gap-2 rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
               <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{errorMessage}</span>
+              <span>{displayError}</span>
             </div>
           )}
 

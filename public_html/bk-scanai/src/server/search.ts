@@ -1,4 +1,4 @@
-import type { SearchResultItem } from '../types.ts';
+import type { SearchConfigPolicy, SearchResultItem } from '../types.ts';
 import { cosineSimilarity, generateDocumentEmbedding, computeLocalTrigramVector } from './aiExtractor.ts';
 import { listDocumentsWithEmbeddings } from './db.ts';
 
@@ -13,6 +13,7 @@ export interface SearchQueryOptions {
   dateTo?: string;
   mode?: 'hybrid' | 'semantic' | 'keyword';
   semanticWeight?: number;
+  searchConfig?: SearchConfigPolicy;
 }
 
 function buildSnippet(text: string, queryTerms: string[]): string {
@@ -35,15 +36,24 @@ export async function searchDocuments(
 ): Promise<SearchResultItem[]> {
   const all = await listDocumentsWithEmbeddings(userUid);
   const query = (opts.q ?? '').trim();
-  const mode = opts.mode ?? 'hybrid';
-  const semanticWeight = opts.semanticWeight ?? 0.45;
+  const sc = opts.searchConfig;
+
+  let mode = opts.mode ?? sc?.defaultMode ?? 'hybrid';
+  if (sc && !sc.semanticEnabled && mode === 'semantic') mode = 'keyword';
+  if (sc && !sc.keywordEnabled && mode === 'keyword') mode = 'semantic';
+  if (sc && !sc.semanticEnabled && mode === 'hybrid') mode = 'keyword';
+  if (sc && !sc.keywordEnabled && mode === 'hybrid') mode = 'semantic';
+
+  const semanticWeight = opts.semanticWeight ?? sc?.semanticWeight ?? 0.45;
+  const resultLimit = Math.max(5, Math.min(200, sc?.resultLimit ?? 50));
+
   const queryTerms = query
     .toLowerCase()
     .split(/\s+/)
     .filter((t) => t.length >= 2);
 
   let queryEmbedding: number[] | null = null;
-  if (query && (mode === 'semantic' || mode === 'hybrid')) {
+  if (query && (mode === 'semantic' || mode === 'hybrid') && (!sc || sc.vectorStrategy === 'provider_cosine')) {
     queryEmbedding = await generateDocumentEmbedding(query);
   }
   const localQueryVec = query ? computeLocalTrigramVector(query) : null;
@@ -51,7 +61,6 @@ export async function searchDocuments(
   const results: SearchResultItem[] = [];
 
   for (const { doc, embedding } of all) {
-    // Hard structured filters
     if (opts.fileType && opts.fileType !== 'all' && doc.fileType !== opts.fileType) continue;
     if (opts.status && opts.status !== 'all' && doc.status !== opts.status) continue;
     if (
@@ -86,7 +95,6 @@ export async function searchDocuments(
       continue;
     }
 
-    // Keyword scoring across structured fields + full extracted text
     const matchedFields: string[] = [];
     let kwHits = 0;
     const lowerQ = query.toLowerCase();
@@ -97,7 +105,7 @@ export async function searchDocuments(
       ['customerName', doc.extractedData?.customerName, 2.0],
       ['filename', doc.filename, 2.0],
       ['invoiceDate', doc.extractedData?.invoiceDate, 1.5],
-      ['extractedText', doc.extractedText, 1.0],
+      ...(sc?.fullTextEnabled === false ? [] : ([['extractedText', doc.extractedText, 1.0]] as Array<[string, string | null | undefined, number]>)),
     ];
 
     for (const [fieldName, fieldVal, weight] of fieldCandidates) {
@@ -118,7 +126,6 @@ export async function searchDocuments(
       }
     }
 
-    // Also search line item descriptions
     if (doc.extractedData?.lineItems?.some((li) => li.description.toLowerCase().includes(lowerQ))) {
       kwHits += 2.0;
       matchedFields.push('lineItems');
@@ -126,7 +133,6 @@ export async function searchDocuments(
 
     const keywordScore = Math.min(1, kwHits / 4.0);
 
-    // Semantic vector similarity
     let semanticScore = 0;
     if (queryEmbedding && embedding && embedding.length === queryEmbedding.length) {
       semanticScore = Math.max(0, cosineSimilarity(queryEmbedding, embedding));
@@ -157,5 +163,5 @@ export async function searchDocuments(
   }
 
   results.sort((a, b) => b.score - a.score);
-  return results;
+  return results.slice(0, resultLimit);
 }

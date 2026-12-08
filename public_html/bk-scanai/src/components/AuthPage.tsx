@@ -19,6 +19,8 @@ import { useAuth } from '../context/AuthContext.tsx';
 interface AuthPageProps {
   initialMode?: 'signin' | 'signup';
   lang?: 'en' | 'bn';
+  registrationEnabled?: boolean;
+  maintenanceMode?: boolean;
   onBackToHome: () => void;
   onAuthenticated: () => void;
 }
@@ -26,6 +28,8 @@ interface AuthPageProps {
 export function AuthPage({
   initialMode = 'signin',
   lang = 'en',
+  registrationEnabled = true,
+  maintenanceMode = false,
   onBackToHome,
   onAuthenticated,
 }: AuthPageProps) {
@@ -111,6 +115,14 @@ export function AuthPage({
     }
 
     if (mode === 'signup') {
+      if (!registrationEnabled) {
+        setLocalError(
+          lang === 'bn'
+            ? 'নতুন অ্যাকাউন্ট নিবন্ধন সাময়িকভাবে বন্ধ আছে।'
+            : 'New account registrations are currently paused by the administrator.'
+        );
+        return;
+      }
       if (!name.trim()) {
         setLocalError(lang === 'bn' ? 'আপনার পূর্ণ নাম লিখুন।' : 'Please enter your full name.');
         return;
@@ -297,6 +309,24 @@ export function AuthPage({
                 </div>
               )}
 
+              {maintenanceMode && (
+                <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>Scheduled maintenance mode is active. Uploads are temporarily paused.</span>
+                </div>
+              )}
+
+              {!registrationEnabled && mode === 'signup' && (
+                <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    {lang === 'bn'
+                      ? 'নতুন রেজিস্ট্রেশন সাময়িকভাবে বন্ধ আছে। বিদ্যমান অ্যাকাউন্ট দিয়ে সাইন ইন করুন।'
+                      : 'New account sign-ups are currently paused. Please sign in with an existing account.'}
+                  </span>
+                </div>
+              )}
+
               {/* Error or Reset Success Feedback */}
               {activeError && (
                 <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
@@ -317,7 +347,7 @@ export function AuthPage({
                 <>
                   <button
                     type="button"
-                    disabled={submitting}
+                    disabled={submitting || (!registrationEnabled && mode === 'signup')}
                     onClick={handleGoogleLogin}
                     className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white py-3 text-xs font-bold text-slate-800 shadow-2xs transition-all hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
                   >
@@ -494,7 +524,7 @@ export function AuthPage({
 
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || (!registrationEnabled && mode === 'signup' && !forgotMode)}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0066FF] py-3 text-xs font-bold text-white shadow-md shadow-[#0066FF]/25 transition-all hover:bg-[#0052D6] disabled:opacity-60"
                 >
                   <span>

@@ -1,9 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Loader2, LogIn, ShieldCheck, X } from 'lucide-react';
-import type { DashboardMetrics, DocumentRecord, ExtractedInvoice } from './types.ts';
+import { AlertTriangle, Loader2, Megaphone, X } from 'lucide-react';
+import {
+  DEFAULT_PLATFORM_CONFIG,
+  type DashboardMetrics,
+  type DocumentRecord,
+  type ExtractedInvoice,
+  type NotificationRecord,
+  type PlatformConfig,
+  type UserProfileRecord,
+} from './types.ts';
 import type { NavTab } from './components/Sidebar.tsx';
 import { LandingPage, type CmsBranding } from './components/LandingPage.tsx';
-import { BkLogo } from './components/BkLogo.tsx';
+import { AuthPage } from './components/AuthPage.tsx';
 import { useAuth } from './context/AuthContext.tsx';
 import { apiFetch } from './lib/apiClient.ts';
 
@@ -14,11 +22,11 @@ const TopBar = lazy(() => import('./components/TopBar.tsx').then((m) => ({ defau
 const DashboardView = lazy(() =>
   import('./components/DashboardView.tsx').then((m) => ({ default: m.DashboardView }))
 );
-const PlatformAdminView = lazy(() =>
-  import('./components/PlatformAdminView.tsx').then((m) => ({ default: m.PlatformAdminView }))
-);
 const UploadView = lazy(() =>
   import('./components/UploadView.tsx').then((m) => ({ default: m.UploadView }))
+);
+const DataEntryWorkspaceView = lazy(() =>
+  import('./components/DataEntryWorkspaceView.tsx').then((m) => ({ default: m.DataEntryWorkspaceView }))
 );
 const SearchView = lazy(() =>
   import('./components/SearchView.tsx').then((m) => ({ default: m.SearchView }))
@@ -59,11 +67,194 @@ function WorkspaceLoader() {
   );
 }
 
-export default function App() {
-  const { user, loading: authLoading, authError, signInWithGoogle, signOutUser, getIdToken } =
-    useAuth();
+function mergeModules(
+  incomingMods?: Partial<PlatformConfig['dashboard']['modules']>
+): PlatformConfig['dashboard']['modules'] {
+  const base = DEFAULT_PLATFORM_CONFIG.dashboard.modules;
+  return {
+    dashboard: { ...base.dashboard, ...(incomingMods?.dashboard ?? {}) },
+    upload: { ...base.upload, ...(incomingMods?.upload ?? {}) },
+    data_entry: { ...base.data_entry, ...(incomingMods?.data_entry ?? {}) },
+    documents: { ...base.documents, ...(incomingMods?.documents ?? {}) },
+    validation: { ...base.validation, ...(incomingMods?.validation ?? {}) },
+    cross_verify: { ...base.cross_verify, ...(incomingMods?.cross_verify ?? {}) },
+    search: { ...base.search, ...(incomingMods?.search ?? {}) },
+    analytics: { ...base.analytics, ...(incomingMods?.analytics ?? {}) },
+    subscription: { ...base.subscription, ...(incomingMods?.subscription ?? {}) },
+    settings: { ...base.settings, ...(incomingMods?.settings ?? {}) },
+    apiDocs: { ...base.apiDocs, ...(incomingMods?.apiDocs ?? {}) },
+    landingLink: { ...base.landingLink, ...(incomingMods?.landingLink ?? {}) },
+  };
+}
 
-  const [surface, setSurface] = useState<'landing' | 'workspace'>('landing');
+function mergeClientPlatformConfig(raw: unknown): PlatformConfig {
+  const incoming = (raw && typeof raw === 'object' ? raw : {}) as Partial<PlatformConfig>;
+  return {
+    homepage: {
+      ...DEFAULT_PLATFORM_CONFIG.homepage,
+      ...(incoming.homepage ?? {}),
+      faqs:
+        Array.isArray(incoming.homepage?.faqs) && incoming.homepage.faqs.length > 0
+          ? incoming.homepage.faqs
+          : DEFAULT_PLATFORM_CONFIG.homepage.faqs,
+      navLinks: {
+        ...DEFAULT_PLATFORM_CONFIG.homepage.navLinks,
+        ...(incoming.homepage?.navLinks ?? {}),
+      },
+      sections: {
+        ...DEFAULT_PLATFORM_CONFIG.homepage.sections,
+        ...(incoming.homepage?.sections ?? {}),
+      },
+    },
+    dashboard: {
+      ...DEFAULT_PLATFORM_CONFIG.dashboard,
+      ...(incoming.dashboard ?? {}),
+      uploadLimits: {
+        ...DEFAULT_PLATFORM_CONFIG.dashboard.uploadLimits,
+        ...(incoming.dashboard?.uploadLimits ?? {}),
+        maxFileSizeMb:
+          incoming.documentProcessing?.maxFileSizeMb ??
+          incoming.dashboard?.uploadLimits?.maxFileSizeMb ??
+          DEFAULT_PLATFORM_CONFIG.dashboard.uploadLimits.maxFileSizeMb,
+        maxFilesPerUpload:
+          incoming.documentProcessing?.maxFilesPerUpload ??
+          incoming.dashboard?.uploadLimits?.maxFilesPerUpload ??
+          DEFAULT_PLATFORM_CONFIG.dashboard.uploadLimits.maxFilesPerUpload,
+        allowedFormats:
+          Array.isArray(incoming.documentProcessing?.allowedFormats) &&
+          incoming.documentProcessing.allowedFormats.length > 0
+            ? incoming.documentProcessing.allowedFormats
+            : Array.isArray(incoming.dashboard?.uploadLimits?.allowedFormats) &&
+                incoming.dashboard.uploadLimits.allowedFormats.length > 0
+              ? incoming.dashboard.uploadLimits.allowedFormats
+              : DEFAULT_PLATFORM_CONFIG.dashboard.uploadLimits.allowedFormats,
+      },
+      modules: mergeModules(incoming.dashboard?.modules),
+      widgets: {
+        ...DEFAULT_PLATFORM_CONFIG.dashboard.widgets,
+        ...(incoming.dashboard?.widgets ?? {}),
+      },
+      topbar: {
+        ...DEFAULT_PLATFORM_CONFIG.dashboard.topbar,
+        ...(incoming.dashboard?.topbar ?? {}),
+      },
+    },
+    pricing: {
+      ...DEFAULT_PLATFORM_CONFIG.pricing,
+      ...(incoming.pricing ?? {}),
+    },
+    subscriptionPlans:
+      Array.isArray(incoming.subscriptionPlans) && incoming.subscriptionPlans.length > 0
+        ? incoming.subscriptionPlans
+        : DEFAULT_PLATFORM_CONFIG.subscriptionPlans,
+    aiServices: {
+      ...DEFAULT_PLATFORM_CONFIG.aiServices,
+      ...(incoming.aiServices ?? {}),
+      taskRouting: {
+        ...DEFAULT_PLATFORM_CONFIG.aiServices.taskRouting,
+        ...(incoming.aiServices?.taskRouting ?? {}),
+      },
+    },
+    documentProcessing: {
+      ...DEFAULT_PLATFORM_CONFIG.documentProcessing,
+      ...(incoming.documentProcessing ?? {}),
+    },
+    ocr: {
+      ...DEFAULT_PLATFORM_CONFIG.ocr,
+      ...(incoming.ocr ?? {}),
+      preprocessing: {
+        ...DEFAULT_PLATFORM_CONFIG.ocr.preprocessing,
+        ...(incoming.ocr?.preprocessing ?? {}),
+      },
+    },
+    spreadsheet: {
+      ...DEFAULT_PLATFORM_CONFIG.spreadsheet,
+      ...(incoming.spreadsheet ?? {}),
+      columnMapping: {
+        ...DEFAULT_PLATFORM_CONFIG.spreadsheet.columnMapping,
+        ...(incoming.spreadsheet?.columnMapping ?? {}),
+      },
+    },
+    extractionConfig: {
+      ...DEFAULT_PLATFORM_CONFIG.extractionConfig,
+      ...(incoming.extractionConfig ?? {}),
+      enabledFields: {
+        ...DEFAULT_PLATFORM_CONFIG.extractionConfig.enabledFields,
+        ...(incoming.extractionConfig?.enabledFields ?? {}),
+      },
+    },
+    validationConfig: {
+      ...DEFAULT_PLATFORM_CONFIG.validationConfig,
+      ...(incoming.validationConfig ?? {}),
+      customRules: Array.isArray(incoming.validationConfig?.customRules)
+        ? incoming.validationConfig.customRules
+        : DEFAULT_PLATFORM_CONFIG.validationConfig.customRules,
+    },
+    crossVerificationConfig: {
+      ...DEFAULT_PLATFORM_CONFIG.crossVerificationConfig,
+      ...(incoming.crossVerificationConfig ?? {}),
+      matchFields: {
+        ...DEFAULT_PLATFORM_CONFIG.crossVerificationConfig.matchFields,
+        ...(incoming.crossVerificationConfig?.matchFields ?? {}),
+      },
+    },
+    apiAdminConfig: {
+      ...DEFAULT_PLATFORM_CONFIG.apiAdminConfig,
+      ...(incoming.apiAdminConfig ?? {}),
+      endpoints: {
+        ...DEFAULT_PLATFORM_CONFIG.apiAdminConfig.endpoints,
+        ...(incoming.apiAdminConfig?.endpoints ?? {}),
+      },
+    },
+    searchConfig: {
+      ...DEFAULT_PLATFORM_CONFIG.searchConfig,
+      ...(incoming.searchConfig ?? {}),
+      filters: {
+        ...DEFAULT_PLATFORM_CONFIG.searchConfig.filters,
+        ...(incoming.searchConfig?.filters ?? {}),
+      },
+    },
+    queueConfig: {
+      ...DEFAULT_PLATFORM_CONFIG.queueConfig,
+      ...(incoming.queueConfig ?? {}),
+    },
+    notificationTemplates: {
+      ...DEFAULT_PLATFORM_CONFIG.notificationTemplates,
+      ...(incoming.notificationTemplates ?? {}),
+    },
+    system: {
+      ...DEFAULT_PLATFORM_CONFIG.system,
+      ...(incoming.system ?? {}),
+    },
+    roles: {
+      ...DEFAULT_PLATFORM_CONFIG.roles,
+      ...(incoming.roles ?? {}),
+    },
+    updatedAt: incoming.updatedAt,
+  };
+}
+
+export default function App() {
+  const { user, loading: authLoading, signOutUser, getIdToken } = useAuth();
+
+  const [surface, setSurface] = useState<'landing' | 'auth' | 'workspace'>(() => {
+    if (typeof window !== 'undefined') {
+      const p = window.location.pathname.toLowerCase();
+      const h = window.location.hash.toLowerCase();
+      if (p.endsWith('/signin') || p.endsWith('/signup') || h === '#/signin' || h === '#/signup') {
+        return 'auth';
+      }
+    }
+    return 'landing';
+  });
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>(() => {
+    if (typeof window !== 'undefined') {
+      const p = window.location.pathname.toLowerCase();
+      const h = window.location.hash.toLowerCase();
+      if (p.endsWith('/signup') || h === '#/signup') return 'signup';
+    }
+    return 'signin';
+  });
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
@@ -74,6 +265,33 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [docsModalOpen, setDocsModalOpen] = useState(false);
   const [cmsBranding, setCmsBranding] = useState<CmsBranding | null>(null);
+  const [platformConfig, setPlatformConfig] = useState<PlatformConfig>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = window.localStorage.getItem('bk_platform_config');
+        if (cached) return mergeClientPlatformConfig(JSON.parse(cached));
+      } catch {
+        // ignore invalid local cache
+      }
+    }
+    return DEFAULT_PLATFORM_CONFIG;
+  });
+  const [notificationBanner, setNotificationBanner] = useState<{
+    enabled: boolean;
+    text: string;
+  } | null>(null);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [systemPublic, setSystemPublic] = useState<{
+    maintenanceMode: boolean;
+    registrationEnabled: boolean;
+    requireEmailVerification: boolean;
+  }>({
+    maintenanceMode: false,
+    registrationEnabled: true,
+    requireEmailVerification: false,
+  });
+  const [userProfile, setUserProfile] = useState<UserProfileRecord | null>(null);
+  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [lang, setLang] = useState<'en' | 'bn'>('en');
   const [darkMode, setDarkMode] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -94,6 +312,49 @@ export default function App() {
   }, [darkMode]);
 
   useEffect(() => {
+    fetch('/api/platform-config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          d: {
+            config?: PlatformConfig & {
+              notificationBanner?: { enabled: boolean; text: string };
+              systemPublic?: {
+                maintenanceMode: boolean;
+                registrationEnabled: boolean;
+                requireEmailVerification: boolean;
+              };
+            };
+          } | null
+        ) => {
+          if (!d?.config) return;
+          const merged = mergeClientPlatformConfig(d.config);
+          setPlatformConfig(merged);
+          if (d.config.notificationBanner) {
+            setNotificationBanner(d.config.notificationBanner);
+          }
+          if (d.config.systemPublic) {
+            setSystemPublic(d.config.systemPublic);
+          }
+          try {
+            window.localStorage.setItem('bk_platform_config', JSON.stringify(merged));
+          } catch {
+            // ignore storage quota errors
+          }
+          if (merged.dashboard.defaultLanguage === 'bn') {
+            setLang('bn');
+          }
+          if (
+            typeof window !== 'undefined' &&
+            !window.localStorage.getItem('docintel-theme') &&
+            merged.dashboard.defaultTheme === 'dark'
+          ) {
+            setDarkMode(true);
+          }
+        }
+      )
+      .catch(() => {});
+
     fetch('/api/cms/info')
       .then((r) => r.json())
       .then((d: { cmsSettings?: CmsBranding & { defaultLanguage?: string; defaultTheme?: string } }) => {
@@ -119,6 +380,33 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const seoTitle = platformConfig.homepage.seoTitle?.trim() || platformConfig.homepage.siteName;
+    if (seoTitle && typeof document !== 'undefined') {
+      document.title = seoTitle;
+    }
+    const metaDesc = platformConfig.homepage.metaDescription?.trim();
+    if (metaDesc && typeof document !== 'undefined') {
+      const metaEl = document.querySelector('meta[name="description"]');
+      if (metaEl) metaEl.setAttribute('content', metaDesc);
+    }
+  }, [platformConfig.homepage.seoTitle, platformConfig.homepage.siteName, platformConfig.homepage.metaDescription]);
+
+  useEffect(() => {
+    const mod = platformConfig.dashboard.modules[activeTab];
+    const role = userProfile?.role;
+    const isPrivileged = role === 'super_admin' || role === 'admin';
+    const roleDisallowed =
+      role &&
+      !isPrivileged &&
+      Array.isArray(mod?.allowedRoles) &&
+      mod.allowedRoles.length > 0 &&
+      !mod.allowedRoles.includes(role);
+    if (mod && (!mod.enabled || roleDisallowed)) {
+      setActiveTab('dashboard');
+    }
+  }, [activeTab, platformConfig, userProfile?.role]);
+
   const showToast = useCallback((type: 'info' | 'error', message: string) => {
     setToast({ type, message });
     setTimeout(() => {
@@ -129,18 +417,35 @@ export default function App() {
   const refreshData = useCallback(async () => {
     if (!user) return;
     try {
-      const [docsRes, metricsRes] = await Promise.all([
+      const [docsRes, metricsRes, meRes, notifRes] = await Promise.all([
         apiFetch('/api/documents'),
         apiFetch('/api/metrics'),
+        apiFetch('/api/me'),
+        apiFetch('/api/me/notifications'),
       ]);
-      if (!docsRes.ok || !metricsRes.ok) return;
-      const docsJson = await docsRes.json();
-      const metricsJson = await metricsRes.json();
-      if (Array.isArray(docsJson.documents)) {
-        setDocuments(docsJson.documents);
+      if (docsRes.ok) {
+        const docsJson = await docsRes.json();
+        if (Array.isArray(docsJson.documents)) {
+          setDocuments(docsJson.documents);
+        }
       }
-      if (metricsJson && typeof metricsJson.totalDocuments === 'number') {
-        setMetrics(metricsJson);
+      if (metricsRes.ok) {
+        const metricsJson = await metricsRes.json();
+        if (metricsJson && typeof metricsJson.totalDocuments === 'number') {
+          setMetrics(metricsJson);
+        }
+      }
+      if (meRes.ok) {
+        const meJson = await meRes.json();
+        if (meJson?.profile) {
+          setUserProfile(meJson.profile as UserProfileRecord);
+        }
+      }
+      if (notifRes.ok) {
+        const notifJson = await notifRes.json();
+        if (Array.isArray(notifJson?.notifications)) {
+          setNotifications(notifJson.notifications as NotificationRecord[]);
+        }
       }
     } catch {
       // ignore transient errors
@@ -152,6 +457,8 @@ export default function App() {
       setDocuments([]);
       setMetrics(null);
       setSelectedDoc(null);
+      setUserProfile(null);
+      setNotifications([]);
       return;
     }
 
@@ -252,6 +559,9 @@ export default function App() {
       if (!res.ok) {
         throw new Error(data.error || 'Upload failed');
       }
+      if (data?.profile) {
+        setUserProfile(data.profile as UserProfileRecord);
+      }
       const queuedCount = Array.isArray(data.queued) ? data.queued.length : 0;
       const rejectedCount = Array.isArray(data.rejected) ? data.rejected.length : 0;
       if (rejectedCount > 0) {
@@ -276,6 +586,9 @@ export default function App() {
       const res = await apiFetch('/api/documents/sample-batch', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to enqueue sample batch');
+      if (data?.profile) {
+        setUserProfile(data.profile as UserProfileRecord);
+      }
       showToast(
         'info',
         `Enqueued ${data.queued?.length ?? 4} sample documents (PDF, XLSX, PNG, and corrupt PDF check).`
@@ -329,10 +642,31 @@ export default function App() {
     (d) => d.status === 'needs_review' || d.status === 'failed'
   );
 
-  const enterDashboard = (tab: NavTab = 'dashboard') => {
-    setActiveTab(tab);
-    setSurface('workspace');
+  const enterDashboard = (tab?: NavTab) => {
+    const targetTab = tab ?? platformConfig.dashboard.defaultTab ?? 'dashboard';
+    setActiveTab(targetTab);
+    if (!user && !authLoading) {
+      setAuthMode('signin');
+      setSurface('auth');
+    } else {
+      setSurface('workspace');
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openAuthPage = (mode: 'signin' | 'signup' = 'signin') => {
+    setAuthMode(mode);
+    setSurface('auth');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleMarkNotificationRead = async (id: string) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    try {
+      await apiFetch(`/api/me/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' });
+    } catch {
+      // ignore non-critical error
+    }
   };
 
   const renderWorkspaceContent = () => {
@@ -346,51 +680,14 @@ export default function App() {
 
     if (!user) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#F4F7FB] p-4 dark:bg-slate-950">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between">
-              <BkLogo size={32} subtitle="Document Intelligence" />
-              <button
-                type="button"
-                onClick={() => setSurface('landing')}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back</span>
-              </button>
-            </div>
-
-            <div className="mt-6">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                <ShieldCheck className="h-4 w-4" />
-                <span>{lang === 'bn' ? 'সুরক্ষিত ওয়ার্কস্পেস' : 'Protected Workspace'}</span>
-              </div>
-              <h1 className="mt-2 font-display text-2xl font-bold text-slate-900 dark:text-white">
-                {lang === 'bn' ? 'BK ScanAI-এ সাইন ইন করুন' : 'Sign in to BK ScanAI'}
-              </h1>
-              <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                {lang === 'bn'
-                  ? 'আপনার ডকুমেন্ট আপলোড, এআই এক্সট্র্যাকশন, ক্রস-ভেরিফিকেশন এবং ডেটা সংরক্ষণ করতে গুগল অ্যাকাউন্ট দিয়ে সাইন ইন করুন।'
-                  : 'Sign in with Google to upload financial documents, extract structured invoice fields, run cross-verification, and manage your workspace.'}
-              </p>
-            </div>
-
-            {authError && (
-              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
-                {authError}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void signInWithGoogle()}
-              className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
-            >
-              <LogIn className="h-4 w-4" />
-              <span>{lang === 'bn' ? 'গুগল দিয়ে সাইন ইন করুন' : 'Sign in with Google'}</span>
-            </button>
-          </div>
-        </div>
+        <AuthPage
+          initialMode={authMode}
+          lang={lang}
+          registrationEnabled={systemPublic.registrationEnabled}
+          maintenanceMode={systemPublic.maintenanceMode}
+          onBackToHome={() => setSurface('landing')}
+          onAuthenticated={() => setSurface('workspace')}
+        />
       );
     }
 
@@ -415,7 +712,10 @@ export default function App() {
             userName={user.displayName}
             userEmail={user.email}
             userPhotoUrl={user.photoURL}
+            userProfile={userProfile}
             onSignOut={() => void signOutUser()}
+            dashboardConfig={platformConfig.dashboard}
+            siteName={platformConfig.homepage.siteName}
           />
 
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -427,7 +727,10 @@ export default function App() {
                 setActiveTab('search');
               }}
               alertDocuments={alertDocuments}
+              notifications={notifications}
+              onMarkNotificationRead={handleMarkNotificationRead}
               onInspectDocument={(doc) => setSelectedDoc(doc)}
+              onOpenBilling={() => setActiveTab('subscription')}
               darkMode={darkMode}
               onToggleDarkMode={() => setDarkMode((d) => !d)}
               lang={lang}
@@ -435,11 +738,51 @@ export default function App() {
               onOpenMobileMenu={() => setMobileMenuOpen(true)}
               userName={user.displayName}
               userPhotoUrl={user.photoURL}
+              userProfile={userProfile}
               onSignOut={() => void signOutUser()}
+              topbarConfig={platformConfig.dashboard.topbar}
             />
 
             <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-              <div className="mx-auto max-w-[1400px]">
+              <div className="mx-auto max-w-[1400px] space-y-5">
+                {systemPublic.maintenanceMode && (
+                  <div className="flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                    <span>
+                      Scheduled maintenance mode is active. Document uploads are temporarily paused.
+                    </span>
+                  </div>
+                )}
+
+                {notificationBanner?.enabled &&
+                  notificationBanner.text.trim() &&
+                  !bannerDismissed && (
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-medium text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
+                      <div className="flex items-center gap-2.5">
+                        <Megaphone className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                        <span>{notificationBanner.text}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setBannerDismissed(true)}
+                        className="rounded-lg p-1 text-blue-600 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-900/50"
+                        aria-label="Dismiss announcement"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                {platformConfig.dashboard.modules[activeTab]?.maintenanceMode && (
+                  <div className="flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                    <span>
+                      The {platformConfig.dashboard.modules[activeTab]?.label} module is currently
+                      in scheduled maintenance mode. Actions may be restricted.
+                    </span>
+                  </div>
+                )}
+
                 <Suspense fallback={<WorkspaceLoader />}>
                   {activeTab === 'dashboard' && (
                     <DashboardView
@@ -451,9 +794,10 @@ export default function App() {
                       onInspectDocument={(doc) => setSelectedDoc(doc)}
                       uploading={uploading}
                       lang={lang}
+                      dashboardConfig={platformConfig.dashboard}
+                      userProfile={userProfile}
                     />
                   )}
-                  {activeTab === 'admin' && <PlatformAdminView />}
                   {activeTab === 'upload' && (
                     <UploadView
                       documents={documents}
@@ -462,12 +806,18 @@ export default function App() {
                       onReprocess={handleReprocess}
                       onInspectDocument={(doc) => setSelectedDoc(doc)}
                       uploading={uploading}
+                      uploadLimits={platformConfig.dashboard.uploadLimits}
+                      userProfile={userProfile}
                     />
+                  )}
+                  {activeTab === 'data_entry' && (
+                    <DataEntryWorkspaceView userProfile={userProfile} />
                   )}
                   {activeTab === 'search' && (
                     <SearchView
                       initialQuery={searchQuery}
                       onInspectDocument={(doc) => setSelectedDoc(doc)}
+                      searchConfig={platformConfig.searchConfig}
                     />
                   )}
                   {activeTab === 'validation' && (
@@ -489,11 +839,22 @@ export default function App() {
                     <CrossVerificationView documents={documents} />
                   )}
                   {activeTab === 'analytics' && <AnalyticsEvalView metrics={metrics} />}
-                  {activeTab === 'subscription' && <SubscriptionView />}
+                  {activeTab === 'subscription' && (
+                    <SubscriptionView
+                      pricingConfig={platformConfig.pricing}
+                      subscriptionPlans={platformConfig.subscriptionPlans}
+                      userProfile={userProfile}
+                      onProfileUpdated={(profile) => setUserProfile(profile)}
+                    />
+                  )}
                   {activeTab === 'settings' && (
                     <SettingsView
                       darkMode={darkMode}
                       onToggleDarkMode={() => setDarkMode((d) => !d)}
+                      lang={lang}
+                      onToggleLang={() => setLang((l) => (l === 'en' ? 'bn' : 'en'))}
+                      userProfile={userProfile}
+                      onProfileUpdated={(profile) => setUserProfile(profile)}
                     />
                   )}
                 </Suspense>
@@ -512,6 +873,7 @@ export default function App() {
           metrics={metrics}
           documents={documents}
           onEnterDashboard={enterDashboard}
+          onOpenAuth={openAuthPage}
           onInspectDocument={(doc) => {
             setSelectedDoc(doc);
           }}
@@ -520,6 +882,16 @@ export default function App() {
           lang={lang}
           onToggleLang={() => setLang((l) => (l === 'en' ? 'bn' : 'en'))}
           cmsBranding={cmsBranding}
+          platformConfig={platformConfig}
+        />
+      ) : surface === 'auth' && !user ? (
+        <AuthPage
+          initialMode={authMode}
+          lang={lang}
+          registrationEnabled={systemPublic.registrationEnabled}
+          maintenanceMode={systemPublic.maintenanceMode}
+          onBackToHome={() => setSurface('landing')}
+          onAuthenticated={() => setSurface('workspace')}
         />
       ) : (
         renderWorkspaceContent()
