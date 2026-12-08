@@ -1,19 +1,92 @@
 import { eq } from 'drizzle-orm';
-import { createPool, db } from './index.ts';
+import { createPool, db, isDatabaseConfigured } from './index.ts';
 import { users } from './schema.ts';
 
 const INITIAL_ADMIN_EMAIL = (
-  process.env.ADMIN_EMAIL || 'md.delowarhossen.pathan@gmail.com'
+  process.env.ADMIN_EMAIL || 'dhossen912@gmail.com'
 )
   .trim()
   .toLowerCase();
 
+const BOOTSTRAP_ADMIN_EMAILS = new Set(
+  [INITIAL_ADMIN_EMAIL, 'dhossen912@gmail.com', 'md.delowarhossen.pathan@gmail.com'].filter(Boolean)
+);
+const BOOTSTRAP_ADMIN_UIDS = new Set(['6TjsK48mEIOD2Asv0hEyVBcTCNI3']);
+
+export interface InMemoryUserRecord {
+  id: number;
+  uid: string;
+  email: string;
+  displayName: string | null;
+  role: string;
+  status: string;
+  plan: string;
+  creditsBalance: number;
+  creditsUsed: number;
+  monthlyDocLimit: number;
+  permissionsJson: string[];
+  lastLoginAt: string | null;
+  createdAt: Date;
+}
+
+const inMemoryUsers = new Map<string, InMemoryUserRecord>([
+  [
+    '6TjsK48mEIOD2Asv0hEyVBcTCNI3',
+    {
+      id: 1,
+      uid: '6TjsK48mEIOD2Asv0hEyVBcTCNI3',
+      email: 'dhossen912@gmail.com',
+      displayName: 'Delowar Hossen',
+      role: 'super_admin',
+      status: 'active',
+      plan: 'enterprise',
+      creditsBalance: 100000,
+      creditsUsed: 0,
+      monthlyDocLimit: 100000,
+      permissionsJson: [],
+      lastLoginAt: new Date().toISOString(),
+      createdAt: new Date(),
+    },
+  ],
+]);
+
+export function getInMemoryUser(uid: string): InMemoryUserRecord | null {
+  return inMemoryUsers.get(uid) ?? null;
+}
+
+export function listInMemoryUsers(): InMemoryUserRecord[] {
+  return Array.from(inMemoryUsers.values());
+}
+
+export function updateInMemoryUser(
+  uid: string,
+  patch: Partial<InMemoryUserRecord>
+): InMemoryUserRecord | null {
+  const existing = inMemoryUsers.get(uid);
+  if (!existing) return null;
+  const updated = { ...existing, ...patch };
+  inMemoryUsers.set(uid, updated);
+  return updated;
+}
+
 let schemaReadyPromise: Promise<void> | null = null;
 
 export async function ensureDbExtensions(): Promise<void> {
+  if (!isDatabaseConfigured()) {
+    return;
+  }
   if (!schemaReadyPromise) {
     schemaReadyPromise = (async () => {
       const pool = createPool();
+      try {
+        await pool.query('SELECT 1');
+      } catch (err) {
+        console.warn(
+          'PostgreSQL not reachable — skipping DDL extensions:',
+          err instanceof Error ? err.message : err
+        );
+        return;
+      }
       try {
         const check = await pool.query(
           `SELECT COUNT(*)::int AS cnt FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('ai_providers','ai_usage_logs','audit_logs','notifications','billing_transactions','ai_prompts','api_keys','api_request_logs');`
@@ -184,16 +257,53 @@ export async function ensureDbExtensions(): Promise<void> {
   await schemaReadyPromise;
 }
 
-export function isInitialAdminEmail(email: string | null | undefined): boolean {
+export function isInitialAdminEmail(
+  email: string | null | undefined,
+  uid?: string | null
+): boolean {
+  if (uid && BOOTSTRAP_ADMIN_UIDS.has(uid.trim())) return true;
   if (!email) return false;
-  return email.trim().toLowerCase() === INITIAL_ADMIN_EMAIL;
+  return BOOTSTRAP_ADMIN_EMAILS.has(email.trim().toLowerCase());
 }
 
 export async function getOrCreateUser(uid: string, email: string, displayName?: string | null) {
+  const isBootstrapAdmin = isInitialAdminEmail(email, uid);
+  const nowIso = new Date().toISOString();
+  if (!isDatabaseConfigured()) {
+    const existing = inMemoryUsers.get(uid);
+    if (existing) {
+      const updated: InMemoryUserRecord = {
+        ...existing,
+        email,
+        displayName: displayName ?? existing.displayName,
+        lastLoginAt: nowIso,
+        ...(isBootstrapAdmin && existing.role !== 'super_admin'
+          ? { role: 'super_admin', plan: 'enterprise', monthlyDocLimit: 100000 }
+          : {}),
+      };
+      inMemoryUsers.set(uid, updated);
+      return updated;
+    }
+    const created: InMemoryUserRecord = {
+      id: inMemoryUsers.size + 1,
+      uid,
+      email,
+      displayName: displayName ?? null,
+      role: isBootstrapAdmin ? 'super_admin' : 'user',
+      status: 'active',
+      plan: isBootstrapAdmin ? 'enterprise' : 'starter',
+      creditsBalance: isBootstrapAdmin ? 100000 : 500,
+      creditsUsed: 0,
+      monthlyDocLimit: isBootstrapAdmin ? 100000 : 500,
+      permissionsJson: [],
+      lastLoginAt: nowIso,
+      createdAt: new Date(),
+    };
+    inMemoryUsers.set(uid, created);
+    return created;
+  }
   try {
     await ensureDbExtensions();
-    const isBootstrapAdmin = isInitialAdminEmail(email);
-    const nowIso = new Date().toISOString();
 
     const existing = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
     if (existing[0]) {

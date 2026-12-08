@@ -1629,7 +1629,7 @@ def _view_themes(user: dict[str, Any], notice: str, error: str) -> str:
     for t in themes:
         shot = t["screenshot"] or "/ws-content/uploads/workshop-banner.jpg"
         action_btn = (
-            '<a href="/ws-admin/customize" class="ws-btn ws-btn-dark ws-btn-sm">Customize</a>'
+            '<a href="/ws-admin/site-editor" class="ws-btn ws-btn-dark ws-btn-sm">Site Editor</a>'
             if t["active"]
             else f'<a href="/ws-admin/themes?activate={esc_attr(t["slug"])}" class="ws-btn ws-btn-primary ws-btn-sm">Activate</a>'
         )
@@ -1824,13 +1824,18 @@ def _view_plugins(user: dict[str, Any], notice: str, error: str) -> str:
             f'<button type="submit" style="background:none;border:none;padding:0;color:#dc2626;font:inherit;font-weight:600;cursor:pointer;">Delete</button>'
             f'</form>'
         )
+        open_console_link = (
+            '<a href="/ws-admin/plugin-page?slug=bk-scanai-settings" style="color:#2563eb;font-weight:600;">Open Console</a>'
+            if pl["file"] == "bk-scanai-manager.py"
+            else ""
+        )
         rows += f"""
         <tr style="{'background:#fffbeb;' if pl['active'] else ''}">
           <td>
             <strong>{esc_html(pl['name'])}</strong>
             <div class="ws-row-actions" style="display:flex;gap:10px;align-items:center;margin-top:4px;font-size:12.5px;">
+              {open_console_link}
               {toggle_link}
-              <a href="/ws-admin/plugin-editor?file={esc_attr(pl['file'])}">Edit</a>
               {delete_form}
             </div>
           </td>
@@ -2246,13 +2251,10 @@ def _view_settings(tab: str, user: dict[str, Any], notice: str, error: str) -> s
     <div class="ws-page-header"><h1 class="ws-page-title">{title}</h1></div>
     <div class="ws-tabs" style="flex-wrap:wrap;">
       <a href="/ws-admin/options-general" class="ws-tab {'is-active' if tab == 'general' else ''}">General</a>
-      <a href="/ws-admin/options-writing" class="ws-tab {'is-active' if tab == 'writing' else ''}">Writing</a>
       <a href="/ws-admin/options-reading" class="ws-tab {'is-active' if tab == 'reading' else ''}">Reading</a>
-      <a href="/ws-admin/options-discussion" class="ws-tab {'is-active' if tab == 'discussion' else ''}">Discussion</a>
-      <a href="/ws-admin/options-media" class="ws-tab {'is-active' if tab == 'media' else ''}">Media</a>
       <a href="/ws-admin/options-permalink" class="ws-tab {'is-active' if tab == 'permalink' else ''}">Permalinks</a>
-      <a href="/ws-admin/options-privacy" class="ws-tab {'is-active' if tab == 'privacy' else ''}">Privacy</a>
-      <a href="/ws-admin/options-connectors" class="ws-tab">Connectors</a>
+      <a href="/ws-admin/security" class="ws-tab">Security</a>
+      <a href="/ws-admin/setup-config" class="ws-tab">Database</a>
     </div>
     <div class="ws-card" style="max-width:620px;">
       <form method="post" action="/ws-admin/options-{tab}">
@@ -2299,7 +2301,7 @@ def _view_widgets(user: dict[str, Any], notice: str, error: str) -> str:
 
 def _view_plugin_install(user: dict[str, Any], notice: str, error: str) -> str:
     body = """
-    <div class="ws-page-header"><h1 class="ws-page-title">Add New Plugin</h1></div>
+    <div class="ws-page-header"><h1 class="ws-page-title">Upload &amp; Install Plugin</h1></div>
     <div class="ws-card" style="margin-bottom:20px;">
       <h3 class="ws-card-title">Upload Plugin (.zip) — WordPress PHP or Workshop Python</h3>
       <form method="post" action="/ws-admin/plugins" enctype="multipart/form-data" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
@@ -2307,22 +2309,11 @@ def _view_plugin_install(user: dict[str, Any], notice: str, error: str) -> str:
         <button type="submit" class="ws-btn ws-btn-primary">Install Now</button>
       </form>
     </div>
-    <div class="ws-grid-3">
-      <div class="ws-card">
-        <h3 class="ws-card-title">Hello Workshop (Python)</h3>
-        <p class="ws-muted">Native Python plugin showcasing <code>add_action</code>, <code>add_filter</code>, and <code>[workshop_badge]</code> shortcode.</p>
-        <a href="/ws-admin/plugins" class="ws-btn ws-btn-sm">Manage in Installed Plugins</a>
-      </div>
-      <div class="ws-card">
-        <h3 class="ws-card-title">Workshop Anti-Spam</h3>
-        <p class="ws-muted">Comment spam filtering using WordPress-compatible <code>preprocess_comment</code> filters.</p>
-        <a href="/ws-admin/plugins" class="ws-btn ws-btn-sm">Manage in Installed Plugins</a>
-      </div>
-      <div class="ws-card">
-        <h3 class="ws-card-title">Akismet Compatibility</h3>
-        <p class="ws-muted">Bundled WordPress PHP plugin running through Workshop's PHP-to-Python Compatibility Bridge.</p>
-        <a href="/ws-admin/plugins" class="ws-btn ws-btn-sm">Manage in Installed Plugins</a>
-      </div>
+    <div class="ws-card">
+      <h3 class="ws-card-title">BK ScanAI Administration Console (Active Core Plugin)</h3>
+      <p class="ws-muted">Full-stack AI Document Intelligence, OCR, Data Entry, Billing, RBAC &amp; Cloud SQL management bridge.</p>
+      <a href="/ws-admin/plugin-page?slug=bk-scanai-settings" class="ws-btn ws-btn-sm ws-btn-primary">Open BK ScanAI Console</a>
+      <a href="/ws-admin/plugins" class="ws-btn ws-btn-sm">Manage Installed Plugins</a>
     </div>
     """
     return render_admin_shell("Add Plugins", "plugins", body, user, notice, error, active_submenu="plugin-install")

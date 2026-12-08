@@ -10,6 +10,7 @@ import {
   Menu,
   Moon,
   Search,
+  ShieldCheck,
   Sun,
   XCircle,
 } from 'lucide-react';
@@ -18,10 +19,26 @@ import {
   type DashboardCustomization,
   type DocumentRecord,
   type NotificationRecord,
+  type UserDashboardTab,
   type UserProfileRecord,
 } from '../types.ts';
 
+const TAB_LABELS: Record<UserDashboardTab, string> = {
+  dashboard: 'Dashboard',
+  upload: 'Upload & Batch',
+  data_entry: 'BK Data Entry',
+  data_entry_admin: 'Data Entry Admin',
+  documents: 'Documents',
+  validation: 'Validation Queue',
+  cross_verify: 'Cross-Verification',
+  search: 'AI Search',
+  analytics: 'Analytics',
+  subscription: 'Plan & Billing',
+  settings: 'Settings',
+};
+
 interface TopBarProps {
+  activeTab?: UserDashboardTab;
   searchQuery: string;
   onSearchChange: (value: string) => void;
   onSearchSubmit: (value: string) => void;
@@ -30,6 +47,7 @@ interface TopBarProps {
   onMarkNotificationRead?: (id: string) => void;
   onInspectDocument: (doc: DocumentRecord) => void;
   onOpenBilling?: () => void;
+  onOpenWorkshopAdmin?: () => void;
   darkMode: boolean;
   onToggleDarkMode: () => void;
   lang: 'en' | 'bn';
@@ -43,6 +61,7 @@ interface TopBarProps {
 }
 
 export function TopBar({
+  activeTab = 'dashboard',
   searchQuery,
   onSearchChange,
   onSearchSubmit,
@@ -51,6 +70,7 @@ export function TopBar({
   onMarkNotificationRead,
   onInspectDocument,
   onOpenBilling,
+  onOpenWorkshopAdmin,
   darkMode,
   onToggleDarkMode,
   lang,
@@ -93,15 +113,19 @@ export function TopBar({
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95 sm:px-6">
-      <div className="flex flex-1 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
           type="button"
           onClick={onOpenMobileMenu}
-          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
+          className="shrink-0 rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
           aria-label="Open navigation menu"
         >
           <Menu className="h-5 w-5" />
         </button>
+
+        <span className="hidden shrink-0 items-center rounded-lg border border-slate-200/90 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 md:inline-flex whitespace-nowrap">
+          {TAB_LABELS[activeTab] || 'Workspace'}
+        </span>
 
         {topbarConfig.showGlobalSearch && (
           <form
@@ -109,7 +133,7 @@ export function TopBar({
               e.preventDefault();
               onSearchSubmit(searchQuery);
             }}
-            className="relative w-full max-w-xl"
+            className="relative w-full max-w-md"
           >
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -120,7 +144,7 @@ export function TopBar({
               placeholder={
                 lang === 'bn'
                   ? 'ইনভয়েস, সাপ্লায়ার বা ডকুমেন্ট খুঁজুন...'
-                  : 'Search invoices, suppliers, or document content...'
+                  : 'Search invoices, suppliers, or content...'
               }
               aria-label="Search invoices, suppliers, or document content"
               className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2 pl-10 pr-20 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
@@ -133,11 +157,23 @@ export function TopBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
+        {(userProfile?.role === 'super_admin' || userProfile?.role === 'admin') && onOpenWorkshopAdmin && (
+          <button
+            type="button"
+            onClick={onOpenWorkshopAdmin}
+            className="hidden h-10 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25 md:inline-flex whitespace-nowrap shrink-0"
+            title="Open Workshop Administration (ws-admin)"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>ws-admin</span>
+          </button>
+        )}
+
         {userProfile && (
           <button
             type="button"
             onClick={onOpenBilling}
-            className="hidden items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs font-semibold tabular-nums text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 md:inline-flex whitespace-nowrap"
+            className="hidden h-10 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 text-xs font-semibold tabular-nums text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 md:inline-flex whitespace-nowrap shrink-0"
             title="Remaining processing credits"
           >
             <Coins className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400" />

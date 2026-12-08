@@ -18,8 +18,13 @@ import {
   notifications,
   users,
 } from '../../../../src/db/schema.ts';
-import { createPool } from '../../../../src/db/index.ts';
-import { ensureDbExtensions } from '../../../../src/db/users.ts';
+import { createPool, isDatabaseConfigured } from '../../../../src/db/index.ts';
+import {
+  ensureDbExtensions,
+  getInMemoryUser,
+  listInMemoryUsers,
+  updateInMemoryUser,
+} from '../../../../src/db/users.ts';
 import {
   DEFAULT_PLATFORM_CONFIG,
   DEFAULT_SUBSCRIPTION_PLANS,
@@ -67,6 +72,17 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   maxPagesPerChunk: 25,
   semanticWeight: 0.45,
 };
+
+type InMemoryDocEntry = DocumentRecord & {
+  userUid: string;
+  storagePath: string | null;
+  embedding: number[] | null;
+};
+const inMemoryDocuments = new Map<string, InMemoryDocEntry>();
+const inMemoryCrossVerifications = new Map<string, { userUid: string; result: CrossVerificationResult }>();
+const inMemoryEvaluations = new Map<string, { userUid: string; report: EvaluationReport }>();
+const inMemorySettings = new Map<string, SystemSettings>();
+let inMemoryPlatformConfig: PlatformConfig | null = null;
 
 type DocumentRow = typeof documents.$inferSelect;
 type UserRow = typeof users.$inferSelect;
@@ -158,6 +174,19 @@ function settingsKey(userUid?: string): string {
 }
 
 export async function getSettings(userUid?: string): Promise<SystemSettings> {
+  if (!isDatabaseConfigured()) {
+    const platform = await getPlatformConfig();
+    const policyDefaults: SystemSettings = {
+      ocrConfidenceThreshold: platform.documentProcessing.ocrConfidenceThreshold,
+      mathTolerance: platform.documentProcessing.mathTolerance,
+      autoFlagDuplicates: platform.documentProcessing.autoFlagDuplicates,
+      batchConcurrency: platform.documentProcessing.batchConcurrency,
+      maxPagesPerChunk: platform.documentProcessing.maxPagesPerChunk,
+      semanticWeight: DEFAULT_SETTINGS.semanticWeight,
+    };
+    const saved = inMemorySettings.get(settingsKey(userUid));
+    return saved ? { ...policyDefaults, semanticWeight: saved.semanticWeight } : policyDefaults;
+  }
   await ensureDbExtensions();
   const key = settingsKey(userUid);
   try {
@@ -196,6 +225,10 @@ export async function saveSettings(
   settings: SystemSettings,
   userUid?: string
 ): Promise<SystemSettings> {
+  if (!isDatabaseConfigured()) {
+    inMemorySettings.set(settingsKey(userUid), settings);
+    return settings;
+  }
   await ensureDbExtensions();
   const key = settingsKey(userUid);
   try {
@@ -373,6 +406,9 @@ export function mergePlatformConfig(raw: Partial<PlatformConfig> | null | undefi
 }
 
 export async function getPlatformConfig(): Promise<PlatformConfig> {
+  if (!isDatabaseConfigured()) {
+    return inMemoryPlatformConfig ?? DEFAULT_PLATFORM_CONFIG;
+  }
   await ensureDbExtensions();
   try {
     const rows = await db
@@ -565,6 +601,11 @@ export async function savePlatformConfig(incoming: Partial<PlatformConfig>): Pro
     updatedAt: new Date().toISOString(),
   });
 
+  if (!isDatabaseConfigured()) {
+    inMemoryPlatformConfig = next;
+    return next;
+  }
+
   try {
     const serialized = next as unknown as typeof appSettings.$inferInsert.valueJson;
     await db
@@ -584,6 +625,10 @@ export async function savePlatformConfig(incoming: Partial<PlatformConfig>): Pro
 // ---------- User & Credit Management ----------
 
 export async function getUserProfile(uid: string): Promise<UserProfileRecord | null> {
+  if (!isDatabaseConfigured()) {
+    const u = getInMemoryUser(uid);
+    return u ? rowToUserProfile(u as UserRow) : null;
+  }
   await ensureDbExtensions();
   const rows = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
   return rows[0] ? rowToUserProfile(rows[0]) : null;
@@ -593,8 +638,12 @@ export async function updateUserSelfProfile(
   uid: string,
   patch: { displayName?: string }
 ): Promise<UserProfileRecord | null> {
-  await ensureDbExtensions();
   const cleanName = typeof patch.displayName === 'string' ? patch.displayName.trim().slice(0, 80) : undefined;
+  if (!isDatabaseConfigured()) {
+    const u = updateInMemoryUser(uid, cleanName !== undefined ? { displayName: cleanName || null } : {});
+    return u ? rowToUserProfile(u as UserRow) : null;
+  }
+  await ensureDbExtensions();
   const rows = await db
     .update(users)
     .set({ ...(cleanName !== undefined ? { displayName: cleanName || null } : {}) })
@@ -609,6 +658,19 @@ export async function listAllUsersAdmin(filters?: {
   status?: string;
   plan?: string;
 }): Promise<UserProfileRecord[]> {
+  if (!isDatabaseConfigured()) {
+    let list = listInMemoryUsers().map((u) => rowToUserProfile(u as UserRow));
+    if (filters?.role && filters.role !== 'all') list = list.filter((u) => u.role === filters.role);
+    if (filters?.status && filters.status !== 'all') list = list.filter((u) => u.status === filters.status);
+    if (filters?.plan && filters.plan !== 'all') list = list.filter((u) => u.plan === filters.plan);
+    if (filters?.search?.trim()) {
+      const q = filters.search.trim().toLowerCase();
+      list = list.filter(
+        (u) => u.email.toLowerCase().includes(q) || (u.displayName ?? '').toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }
   await ensureDbExtensions();
   const conditions = [];
   if (filters?.role && filters.role !== 'all') conditions.push(eq(users.role, filters.role));
@@ -1791,6 +1853,25 @@ export async function listQueueDocumentsAdmin(limit = 100) {
 }
 
 export async function getDatabaseHealthAdmin() {
+  if (!isDatabaseConfigured()) {
+    return {
+      connected: false,
+      latencyMs: 0,
+      databaseName: 'mock (unconfigured)',
+      postgresVersion: 'Not configured',
+      databaseSizeBytes: 0,
+      exactCounts: {
+        users: 0,
+        documents: 0,
+        aiProviders: 0,
+        aiPrompts: 0,
+        apiKeys: 0,
+        auditLogs: 0,
+        billingTransactions: 0,
+      },
+      tables: [],
+    };
+  }
   await ensureDbExtensions();
   const pool = createPool();
   const t0 = Date.now();

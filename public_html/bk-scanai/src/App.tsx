@@ -28,6 +28,9 @@ const UploadView = lazy(() =>
 const DataEntryWorkspaceView = lazy(() =>
   import('./components/DataEntryWorkspaceView.tsx').then((m) => ({ default: m.DataEntryWorkspaceView }))
 );
+const DataEntryAdminView = lazy(() =>
+  import('./components/DataEntryAdminView.tsx').then((m) => ({ default: m.DataEntryAdminView }))
+);
 const SearchView = lazy(() =>
   import('./components/SearchView.tsx').then((m) => ({ default: m.SearchView }))
 );
@@ -74,7 +77,15 @@ function mergeModules(
   return {
     dashboard: { ...base.dashboard, ...(incomingMods?.dashboard ?? {}) },
     upload: { ...base.upload, ...(incomingMods?.upload ?? {}) },
-    data_entry: { ...base.data_entry, ...(incomingMods?.data_entry ?? {}) },
+    data_entry: {
+      ...base.data_entry,
+      ...(incomingMods?.data_entry ?? {}),
+      label:
+        incomingMods?.data_entry?.label === 'BK Data Entry Operator'
+          ? 'BK Data Entry'
+          : incomingMods?.data_entry?.label || base.data_entry.label,
+    },
+    data_entry_admin: { ...(base.data_entry_admin ?? { enabled: true, label: 'Data Entry Admin' }), ...(incomingMods?.data_entry_admin ?? {}) },
     documents: { ...base.documents, ...(incomingMods?.documents ?? {}) },
     validation: { ...base.validation, ...(incomingMods?.validation ?? {}) },
     cross_verify: { ...base.cross_verify, ...(incomingMods?.cross_verify ?? {}) },
@@ -669,6 +680,22 @@ export default function App() {
     }
   };
 
+  const handleOpenWorkshopAdmin = async (redirectPath = '/ws-admin/') => {
+    try {
+      const res = await apiFetch(
+        `/api/admin/workshop-sso?redirect=${encodeURIComponent(redirectPath)}`
+      );
+      const data = await res.json();
+      if (res.ok && data?.ssoUrl) {
+        window.location.assign(String(data.ssoUrl));
+        return;
+      }
+      showToast('error', data?.error || 'Unable to launch Workshop Admin SSO.');
+    } catch {
+      window.location.assign(redirectPath);
+    }
+  };
+
   const renderWorkspaceContent = () => {
     if (authLoading) {
       return (
@@ -707,6 +734,7 @@ export default function App() {
             totalPagesProcessed={metrics?.totalPagesProcessed ?? 0}
             onOpenDocs={() => setDocsModalOpen(true)}
             onBackToLanding={() => setSurface('landing')}
+            onOpenWorkshopAdmin={() => void handleOpenWorkshopAdmin('/ws-admin/')}
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
             userName={user.displayName}
@@ -720,6 +748,7 @@ export default function App() {
 
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
             <TopBar
+              activeTab={activeTab}
               searchQuery={searchQuery}
               onSearchChange={(val) => setSearchQuery(val)}
               onSearchSubmit={(val) => {
@@ -731,6 +760,7 @@ export default function App() {
               onMarkNotificationRead={handleMarkNotificationRead}
               onInspectDocument={(doc) => setSelectedDoc(doc)}
               onOpenBilling={() => setActiveTab('subscription')}
+              onOpenWorkshopAdmin={() => void handleOpenWorkshopAdmin('/ws-admin/')}
               darkMode={darkMode}
               onToggleDarkMode={() => setDarkMode((d) => !d)}
               lang={lang}
@@ -812,6 +842,15 @@ export default function App() {
                   )}
                   {activeTab === 'data_entry' && (
                     <DataEntryWorkspaceView userProfile={userProfile} />
+                  )}
+                  {activeTab === 'data_entry_admin' && (
+                    <DataEntryAdminView
+                      onOpenWorkshopAdmin={() =>
+                        void handleOpenWorkshopAdmin(
+                          '/ws-admin/plugin-page?slug=bk-scanai-data-entry&section=data-entry-admin'
+                        )
+                      }
+                    />
                   )}
                   {activeTab === 'search' && (
                     <SearchView

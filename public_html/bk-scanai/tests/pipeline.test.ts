@@ -19,8 +19,35 @@ import { extractInvoiceWithFailover } from '../src/server/aiProviders.ts';
 import { createPool } from '../../../src/db/index.ts';
 import { runLabeledEvaluationSuite } from '../src/server/evaluator.ts';
 import { createAppServer } from '../server.ts';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import JSZip from 'jszip';
 import {
+  addDataEntryBlock,
+  applyDataEntryCorrection,
+  applyDataEntryTableCorrection,
+  createAndProcessDataEntryJob,
+  getDataEntryAnalyticsAdmin,
+  listDataEntryLogs,
+  parseDocumentPipeline,
+  preprocessAndEnhanceImage,
+  reconstructDocumentFromText,
+  reprocessDataEntryJob,
+} from '../src/server/dataEntryService.ts';
+import {
+  generateDocxExport,
+  generateJsonExport,
+  generatePdfExport,
+  generateTxtExport,
+  generateXlsxExport,
+  generateZipExport,
+} from '../src/server/dataEntryExporter.ts';
+import {
+  DEFAULT_DATA_ENTRY_SETTINGS,
   DEFAULT_PLATFORM_CONFIG,
+  type DataEntryDocument,
   type DocumentRecord,
   type UserProfileRecord,
 } from '../src/types.ts';
@@ -416,6 +443,7 @@ test('Task 4: REST API endpoints respond correctly and enforce authentication', 
       });
     }
   } finally {
+    server.closeAllConnections?.();
     server.close();
   }
 });
@@ -561,6 +589,7 @@ test('AI Services: Multi-provider automatic failover switches to backup provider
     await savePlatformConfig(origConfig);
     await deleteAiProviderAdmin(failProv.id);
     await deleteAiProviderAdmin(okProv.id);
+    mockAiServer.closeAllConnections?.();
     mockAiServer.close();
   }
 });
@@ -706,4 +735,356 @@ test('Workshop RBAC: hasAdminPermission enforces granular admin roles and denies
   assert.equal(hasAdminPermission(makeProfile('auditor'), 'admin:users'), false);
   assert.equal(hasAdminPermission(makeProfile('user'), 'admin:overview'), false);
 });
+
+function computeCerWer(reference: string, hypothesis: string): { cer: number; wer: number } {
+  const levenshtein = (a: string[], b: string[]): number => {
+    const dp: number[][] = Array.from({ length: a.length + 1 }, () =>
+      Array(b.length + 1).fill(0)
+    );
+    for (let i = 0; i <= a.length; i++) dp[i][0] = i;
+    for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      }
+    }
+    return dp[a.length][b.length];
+  };
+
+  const refChars = reference.replace(/\s+/g, '').split('');
+  const hypChars = hypothesis.replace(/\s+/g, '').split('');
+  const refWords = reference.trim().split(/\s+/).filter(Boolean);
+  const hypWords = hypothesis.trim().split(/\s+/).filter(Boolean);
+
+  const cer = refChars.length ? levenshtein(refChars, hypChars) / refChars.length : 0;
+  const wer = refWords.length ? levenshtein(refWords, hypWords) / refWords.length : 0;
+  return { cer, wer };
+}
+
+test('BK Data Entry: Non-destructive image enhancement upscales low-res PNG and boosts contrast without mutating source', async () => {
+  const w = 160;
+  const h = 120;
+  const png = new PNG({ width: w, height: h });
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const isTextPixel = x > 30 && x < 120 && y % 12 < 4;
+      const v = isTextPixel ? 115 : 145;
+      png.data[idx] = v;
+      png.data[idx + 1] = v;
+      png.data[idx + 2] = v;
+      png.data[idx + 3] = 255;
+    }
+  }
+  const origBuf = PNG.sync.write(png);
+  const origHash = crypto.createHash('sha256').update(origBuf).digest('hex');
+
+  const enhanced = await preprocessAndEnhanceImage(
+    origBuf,
+    'lowres_faded.png',
+    DEFAULT_DATA_ENTRY_SETTINGS.enhancementToggles,
+    DEFAULT_DATA_ENTRY_SETTINGS.enhancementSettings,
+    'extreme_recovery'
+  );
+
+  // Source buffer remains byte-for-byte identical
+  assert.equal(crypto.createHash('sha256').update(origBuf).digest('hex'), origHash);
+  assert.ok(enhanced.enhancementsApplied.includes('bilinear_2x_upscaling'));
+  assert.ok(enhanced.enhancementsApplied.includes('adaptive_contrast_stretch'));
+  assert.ok(enhanced.width >= w * 2);
+  assert.ok(enhanced.height >= h * 2);
+  assert.ok(enhanced.enhancedBuffer);
+  const decodedEnhanced = PNG.sync.read(enhanced.enhancedBuffer!);
+  assert.equal(decodedEnhanced.width, enhanced.width);
+  assert.equal(decodedEnhanced.height, enhanced.height);
+});
+
+test('BK Data Entry: Multilingual reconstruction preserves Bengali/English and flags uncertain tokens without hallucination', () => {
+  const sampleText = [
+    'INVOICE STATEMENT 2026',
+    'বিল নম্বর: BK-৯০১',
+    'Item | Qty | Total',
+    'Server Audit | 2 | 4500',
+    'Note: Signature [UNCERTAIN: 0.42] verified on 12/??/2026',
+  ].join('\n');
+
+  const reconstructed = reconstructDocumentFromText(
+    sampleText,
+    1,
+    DEFAULT_DATA_ENTRY_SETTINGS.confidenceThresholds
+  );
+
+  assert.ok(reconstructed.blocks.length >= 3);
+  assert.equal(reconstructed.tables.length, 1);
+  assert.deepEqual(reconstructed.tables[0].headers, ['Item', 'Qty', 'Total']);
+  assert.deepEqual(reconstructed.tables[0].rows[0], ['Server Audit', '2', '4500']);
+
+  const flaggedBlock = reconstructed.blocks.find((b) => (b.uncertainWords?.length || 0) > 0);
+  assert.ok(flaggedBlock, 'Expected uncertain tokens to be flagged for human review');
+  assert.equal(flaggedBlock?.status, 'requires_review');
+  assert.ok(flaggedBlock?.uncertainWords?.some((u) => (u.suggestions?.length || 0) > 0));
+});
+
+test('BK Data Entry: OpenXML DOCX parser extracts structured headings, paragraphs, and tables cleanly', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-de-docx-'));
+  try {
+    const zip = new JSZip();
+    zip.file(
+      '[Content_Types].xml',
+      `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`
+    );
+    zip.file(
+      '_rels/.rels',
+      `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`
+    );
+    zip.file(
+      'word/document.xml',
+      `<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>ANNUAL LEDGER SUMMARY</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Prepared by BK ScanAI Operator in Dhaka.</w:t></w:r></w:p>
+    <w:tbl>
+      <w:tr><w:tc><w:p><w:r><w:t>Account</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Amount</w:t></w:r></w:p></w:tc></w:tr>
+      <w:tr><w:tc><w:p><w:r><w:t>Operations</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>12500</w:t></w:r></w:p></w:tc></w:tr>
+    </w:tbl>
+  </w:body>
+</w:document>`
+    );
+
+    const docxPath = path.join(tmpDir, 'ledger.docx');
+    fs.writeFileSync(docxPath, await zip.generateAsync({ type: 'nodebuffer' }));
+
+    const parsedDoc = await parseDocumentPipeline(
+      docxPath,
+      'ledger.docx',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      DEFAULT_DATA_ENTRY_SETTINGS
+    );
+
+    assert.equal(parsedDoc.detectedFormat, 'DOCX');
+    assert.ok(parsedDoc.pages[0].blocks.some((b) => b.text.includes('ANNUAL LEDGER SUMMARY')));
+    assert.ok(parsedDoc.pages[0].blocks.some((b) => b.text.includes('Prepared by BK ScanAI Operator')));
+    assert.equal(parsedDoc.pages[0].tables.length, 1);
+    assert.deepEqual(parsedDoc.pages[0].tables[0].headers, ['Account', 'Amount']);
+    assert.deepEqual(parsedDoc.pages[0].tables[0].rows[0], ['Operations', '12500']);
+
+    const { cer, wer } = computeCerWer(
+      'ANNUAL LEDGER SUMMARY Prepared by BK ScanAI Operator in Dhaka.',
+      parsedDoc.pages[0].blocks.map((b) => b.text).join(' ')
+    );
+    assert.equal(cer, 0);
+    assert.equal(wer, 0);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('BK Data Entry: Multi-format exports (TXT, JSON, DOCX, XLSX, Unicode PDF, ZIP) handle English, Bengali, Arabic, and Hindi cleanly', async () => {
+  const now = new Date().toISOString();
+  const sampleDoc: DataEntryDocument = {
+    id: 'dedoc_export_test',
+    jobId: 'dejob_export_test',
+    filename: 'multilingual_statement.pdf',
+    fileSizeBytes: 2048,
+    mimeType: 'application/pdf',
+    detectedFormat: 'PDF',
+    originalPath: '/tmp/nonexistent',
+    pageCount: 1,
+    detectedLanguage: 'multilingual',
+    orientation: 0,
+    qualityScore: 0.94,
+    qualityIssues: [],
+    enhancementsApplied: ['contrast_enhancement'],
+    ocrEngineUsed: 'gemini-4-hydrogen',
+    status: 'completed',
+    confidenceScore: 0.97,
+    uncertainBlocksCount: 0,
+    headerText: 'BK ScanAI Header',
+    footerText: 'Page 1 Confidential',
+    pages: [
+      {
+        pageNumber: 1,
+        width: 800,
+        height: 1100,
+        headerText: 'BK ScanAI Header',
+        footerText: 'Page 1 Confidential',
+        blocks: [
+          {
+            id: 'b1',
+            type: 'title',
+            text: 'Multilingual Audit Report — বাংলা প্রতিবেদন',
+            confidence: 0.99,
+            status: 'successfully_recognized',
+            boundingBox: { x: 0.08, y: 0.05, width: 0.84, height: 0.06 },
+            originalOcrText: 'Multilingual Audit Report — বাংলা প্রতিবেদন',
+            fontStyle: { bold: true, alignment: 'center', fontSize: 'title' },
+          },
+          {
+            id: 'b2',
+            type: 'paragraph',
+            text: 'English verified • বাংলা হিসাব • العربية التقرير • हिन्दी विवरण',
+            confidence: 0.96,
+            status: 'successfully_recognized',
+            boundingBox: { x: 0.08, y: 0.14, width: 0.84, height: 0.06 },
+            originalOcrText: 'English verified • বাংলা হিসাব • العربية التقرير • हिन्दी विवरण',
+          },
+        ],
+        tables: [
+          {
+            id: 't1',
+            title: 'Financial Summary',
+            headers: ['Code', 'Description', 'Amount'],
+            rows: [
+              ['A-101', 'Cloud OCR Services', '1500.50'],
+              ['A-102', 'বাংলা ডেটা এন্ট্রি', '2400'],
+            ],
+            mergedCells: [{ row: 1, col: 0, rowSpan: 1, colSpan: 1 }],
+            confidence: 0.98,
+            hasBorders: true,
+          },
+        ],
+      },
+    ],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const txt = generateTxtExport(sampleDoc);
+  assert.match(txt, /বাংলা প্রতিবেদন/);
+  assert.match(txt, /Financial Summary/);
+
+  const jsonParsed = JSON.parse(generateJsonExport(sampleDoc));
+  assert.equal(jsonParsed.document_name, 'multilingual_statement.pdf');
+  assert.equal(jsonParsed.pages[0].tables[0].rows.length, 2);
+
+  const docxBuf = await generateDocxExport(sampleDoc);
+  const docxZip = await JSZip.loadAsync(docxBuf);
+  const docXml = await docxZip.file('word/document.xml')?.async('string');
+  assert.ok(docXml && docXml.includes('বাংলা প্রতিবেদন'));
+
+  const xlsxBuf = generateXlsxExport(sampleDoc);
+  const wb = XLSX.read(xlsxBuf, { type: 'buffer' });
+  assert.ok(wb.SheetNames.includes('Table_1_P1'));
+  const sheetRows = XLSX.utils.sheet_to_json(wb.Sheets['Table_1_P1'], { range: 1 }) as Array<Record<string, unknown>>;
+  assert.equal(sheetRows[0].Amount, 1500.5);
+
+  const pdfBuf = await generatePdfExport(sampleDoc);
+  assert.equal(pdfBuf.subarray(0, 5).toString('utf8'), '%PDF-');
+  assert.ok(pdfBuf.length > 2000);
+
+  const zipBuf = await generateZipExport(sampleDoc, {
+    txt: true,
+    json: true,
+    docx: true,
+    xlsx: false,
+    pdf: true,
+    zip: true,
+  });
+  const bundleZip = await JSZip.loadAsync(zipBuf);
+  const entryNames = Object.keys(bundleZip.files);
+  assert.ok(entryNames.some((n) => n.endsWith('.txt')));
+  assert.ok(entryNames.some((n) => n.endsWith('.json')));
+  assert.ok(entryNames.some((n) => n.endsWith('.docx')));
+  assert.ok(entryNames.some((n) => n.endsWith('.pdf')));
+  assert.equal(
+    entryNames.some((n) => n.endsWith('.xlsx')),
+    false,
+    'Disabled export format should be excluded from ZIP bundle'
+  );
+});
+
+test('BK Data Entry: Job lifecycle supports HITL corrections, adding blocks, table edits, reprocessing, and admin telemetry', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-de-job-'));
+  const txtPath = path.join(tmpDir, 'notes.txt');
+  fs.writeFileSync(txtPath, 'MEMO TITLE\nAmount due: [UNCERTAIN: 0.45] USD\nCol1 | Col2\nVal1 | 100\n', 'utf8');
+
+  const testUid = 'test-de-operator-uid';
+  let createdJobId = '';
+
+  try {
+    const job = await createAndProcessDataEntryJob(
+      testUid,
+      'Test Session',
+      [
+        {
+          filename: 'notes.txt',
+          originalPath: txtPath,
+          fileSizeBytes: fs.statSync(txtPath).size,
+          mimeType: 'text/plain',
+        },
+      ],
+      { processingMode: 'auto' }
+    );
+    createdJobId = job.id;
+
+    assert.equal(job.totalFiles, 1);
+    const doc = job.documents[0];
+    assert.ok(doc.pages[0].blocks.length >= 2);
+    const uncertainBlock = doc.pages[0].blocks.find((b) => b.status === 'requires_review');
+    assert.ok(uncertainBlock);
+
+    const corrected = await applyDataEntryCorrection(
+      job.id,
+      doc.id,
+      uncertainBlock!.id,
+      'Amount due: 500.00 USD',
+      true,
+      testUid
+    );
+    assert.equal(corrected.updatedBlock.status, 'manually_corrected');
+    assert.equal(corrected.job.documents[0].correctionHistory?.length, 1);
+
+    const added = await addDataEntryBlock(
+      job.id,
+      doc.id,
+      1,
+      { type: 'heading', text: 'Verified Footer Section' },
+      testUid
+    );
+    assert.equal(added.createdBlock.type, 'heading');
+
+    const tableId = doc.pages[0].tables[0].id;
+    const editedTbl = await applyDataEntryTableCorrection(
+      job.id,
+      doc.id,
+      tableId,
+      ['Code', 'Amount'],
+      [['Val1', '250']],
+      testUid
+    );
+    assert.deepEqual(editedTbl.updatedTable.rows[0], ['Val1', '250']);
+
+    const reprocessed = await reprocessDataEntryJob(job.id, testUid, {
+      documentId: doc.id,
+      qualityMode: 'high_accuracy',
+    });
+    assert.equal(reprocessed.documents[0].id, doc.id);
+
+    const logs = listDataEntryLogs({ level: 'info', limit: 10 });
+    assert.ok(logs.some((l) => l.jobId === job.id && l.category === 'reprocess'));
+
+    const analytics = await getDataEntryAnalyticsAdmin();
+    assert.ok(analytics.totalJobs >= 1);
+    assert.ok(analytics.totalDocs >= 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    // Remove temporary test job from fallback JSON file if present
+    const fallbackJobsPath = path.resolve(process.cwd(), 'data', 'data_entry_jobs.json');
+    if (createdJobId && fs.existsSync(fallbackJobsPath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(fallbackJobsPath, 'utf8')) as Array<{ id: string }>;
+        fs.writeFileSync(
+          fallbackJobsPath,
+          JSON.stringify(parsed.filter((j) => j.id !== createdJobId), null, 2),
+          'utf8'
+        );
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+  }
+});
+
 

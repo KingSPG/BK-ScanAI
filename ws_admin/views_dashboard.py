@@ -754,37 +754,37 @@ def view_dashboard(user: dict[str, Any], notice: str = "", error: str = "") -> s
         <div>
           <h1 class="ws-page-title" style="margin:0;display:flex;align-items:center;gap:10px;">
             {ui_icon('dashboard', 22, '#0284c7')}
-            <span>Dashboard</span>
+            <span>Administration Overview</span>
           </h1>
-          <p class="ws-muted" style="margin:3px 0 0;font-size:13px;">Enterprise Activity Overview, Studio Runtimes &amp; Database Telemetry</p>
+          <p class="ws-muted" style="margin:3px 0 0;font-size:13px;">BK ScanAI Operations, Runtime Health &amp; Database Telemetry</p>
         </div>
         <div class="ws-dash-actions">
-          <a href="/ws-admin/app-studio" class="ws-btn">{ui_icon('studio', 14, '#4f46e5')} Studio</a>
-          <a href="/ws-admin/public-html" class="ws-btn">{ui_icon('folder-open', 14, '#0284c7')} Public html</a>
+          <a href="/ws-admin/plugin-page?slug=bk-scanai-settings" class="ws-btn ws-btn-primary">{ui_icon('studio', 14, '#ffffff')} BK ScanAI Console</a>
+          <a href="/ws-admin/plugin-page?slug=bk-scanai-data-entry&section=data-entry-admin" class="ws-btn">{ui_icon('edit', 14, '#0284c7')} BK Data Entry</a>
           <a href="/ws-admin/database" class="ws-btn">{ui_icon('database', 14, '#0f766e')} SQL Studio</a>
-          <a href="/" target="_blank" class="ws-btn">{ui_icon('external', 14, '#64748b')} Visit Site</a>
-          <a href="/ws-admin/post-new" class="ws-btn ws-btn-primary">{ui_icon('plus', 14, '#ffffff')} New Post</a>
+          <a href="/ws-admin/public-html" class="ws-btn">{ui_icon('folder-open', 14, '#0284c7')} Public html</a>
+          <a href="/" target="_blank" class="ws-btn">{ui_icon('external', 14, '#64748b')} Open App</a>
         </div>
       </div>
 
       <!-- 5-Card KPI Strip -->
       <section class="ws-dash-kpis" aria-label="Platform Statistics Overview">
-        <a href="/ws-admin/edit" class="ws-kpi-card">
+        <a href="/ws-admin/plugin-page?slug=bk-scanai-settings" class="ws-kpi-card">
           <div class="ws-kpi-header">
-            <span class="ws-kpi-title">Published Content</span>
-            <span class="ws-icon-box" style="width:30px;height:30px;background:#f0f9ff;border-color:#bae6fd;">{ui_icon('post', 16, '#0284c7')}</span>
+            <span class="ws-kpi-title">BK ScanAI Platform</span>
+            <span class="ws-icon-box" style="width:30px;height:30px;background:#eff6ff;border-color:#bfdbfe;">{ui_icon('studio', 16, '#2563eb')}</span>
           </div>
-          <div class="ws-kpi-value">{total_published:,}</div>
+          <div class="ws-kpi-value">Online</div>
           <div class="ws-kpi-sub">
             {ui_icon('check', 13, '#15803d')}
-            <span>{d['posts_pub']} posts · {d['pages_pub']} pages · {d['media_cnt']} media</span>
+            <span>23 Admin Sections · Data Entry</span>
           </div>
         </a>
 
         <a href="/ws-admin/app-studio" class="ws-kpi-card">
           <div class="ws-kpi-header">
             <span class="ws-kpi-title">Active Studio Apps</span>
-            <span class="ws-icon-box" style="width:30px;height:30px;background:#eef2ff;border-color:#c7d2fe;">{ui_icon('studio', 16, '#4f46e5')}</span>
+            <span class="ws-icon-box" style="width:30px;height:30px;background:#eef2ff;border-color:#c7d2fe;">{ui_icon('layers', 16, '#4f46e5')}</span>
           </div>
           <div class="ws-kpi-value">{total_apps:,}</div>
           <div class="ws-kpi-sub">
@@ -795,7 +795,7 @@ def view_dashboard(user: dict[str, Any], notice: str = "", error: str = "") -> s
 
         <a href="/ws-admin/public-html" class="ws-kpi-card">
           <div class="ws-kpi-header">
-            <span class="ws-kpi-title">Hosted Public html Sites</span>
+            <span class="ws-kpi-title">Hosted Projects</span>
             <span class="ws-icon-box" style="width:30px;height:30px;background:#ecfdf5;border-color:#a7f3d0;">{ui_icon('globe', 16, '#059669')}</span>
           </div>
           <div class="ws-kpi-value">{total_pub_projects:,}</div>
@@ -807,13 +807,13 @@ def view_dashboard(user: dict[str, Any], notice: str = "", error: str = "") -> s
 
         <a href="/ws-admin/database?tab=projects" class="ws-kpi-card">
           <div class="ws-kpi-header">
-            <span class="ws-kpi-title">Live Project Databases</span>
+            <span class="ws-kpi-title">Project Databases</span>
             <span class="ws-icon-box" style="width:30px;height:30px;background:#fffbeb;border-color:#fde68a;">{ui_icon('database', 16, '#d97706')}</span>
           </div>
           <div class="ws-kpi-value">{total_proj_dbs:,}</div>
           <div class="ws-kpi-sub">
             {ui_icon('activity', 13, '#d97706')}
-            <span>{db['engine'].upper()} · {len(d['ready_drivers'])}/6 drivers ready</span>
+            <span>{db['engine'].upper()} · {len(d['ready_drivers'])} drivers ready</span>
           </div>
         </a>
 
@@ -836,7 +836,7 @@ def view_dashboard(user: dict[str, Any], notice: str = "", error: str = "") -> s
           <div class="ws-chart-header">
             <h3 class="ws-chart-title">
               {ui_icon('activity', 17, '#0284c7')}
-              <span>SVG Platform Activity &amp; Telemetry</span>
+              <span>Platform Activity &amp; Telemetry</span>
             </h3>
             <div class="ws-chart-legend">
               <span><span class="ws-legend-dot" style="background:#0284c7;"></span> CMS Requests</span>
@@ -846,32 +846,32 @@ def view_dashboard(user: dict[str, Any], notice: str = "", error: str = "") -> s
           {svg_chart}
           <div class="ws-chart-metrics-row tabular-nums">
             <div class="ws-metric-pill">
-              <span>CMS Entities</span>
+              <span>Published Items</span>
               <strong>{total_published} Objects</strong>
             </div>
             <div class="ws-metric-pill">
-              <span>Studio &amp; Runtime</span>
-              <strong>{total_apps + total_pub_projects + total_proj_dbs} Workspaces</strong>
+              <span>Workspaces</span>
+              <strong>{total_apps + total_pub_projects + total_proj_dbs} Active</strong>
             </div>
             <div class="ws-metric-pill">
-              <span>WP 12-Table Parity</span>
-              <strong>{par['parity_percent']}% Schema Match</strong>
+              <span>Database Tables</span>
+              <strong>{db['table_count']} Core Tables</strong>
             </div>
           </div>
         </section>
 
         <section class="ws-system-card">
           <div class="ws-card-head" style="margin-bottom:10px;">
-            <h3>{ui_icon('server', 17, '#059669')} <span>System &amp; Infrastructure Readiness</span></h3>
+            <h3>{ui_icon('server', 17, '#059669')} <span>System Readiness</span></h3>
             <a href="/ws-admin/site-health" class="ws-muted" style="font-size:12px;font-weight:600;text-decoration:none;">Site Health →</a>
           </div>
           <div>
             <div class="ws-health-item">
-              <span class="ws-health-left">{tech_icon('python', 18)} Python Environment</span>
+              <span class="ws-health-left">{tech_icon('python', 18)} Python Runtime</span>
               <strong class="mono" style="font-size:12.5px;">Python {platform.python_version()} · {platform.system()}</strong>
             </div>
             <div class="ws-health-item">
-              <span class="ws-health-left">{db_engine_icon(str(db['engine']), 18)} Active Database</span>
+              <span class="ws-health-left">{db_engine_icon(str(db['engine']), 18)} Admin Database</span>
               <strong class="mono" style="font-size:12.5px;">{esc_html(db['engine'].upper())} ({esc_html(db.get('storage_size', '-'))})</strong>
             </div>
             <div class="ws-health-item">
@@ -879,7 +879,7 @@ def view_dashboard(user: dict[str, Any], notice: str = "", error: str = "") -> s
               <strong style="font-size:12.5px;">{esc_html(d['active_theme'])}</strong>
             </div>
             <div class="ws-health-item">
-              <span class="ws-health-left">{ui_icon('terminal', 16, '#0284c7')} Polyglot Runtimes</span>
+              <span class="ws-health-left">{ui_icon('terminal', 16, '#0284c7')} Runtimes</span>
               <span style="font-size:12px;color:#475569;font-weight:600;">{esc_html(runtimes_str)}</span>
             </div>
             <div class="ws-health-item">
@@ -887,8 +887,8 @@ def view_dashboard(user: dict[str, Any], notice: str = "", error: str = "") -> s
               <span class="ws-badge ws-badge-ok" style="font-size:11px;">{ui_icon('check', 11)} {esc_html(d['waf_mode'].title())} Active</span>
             </div>
             <div class="ws-health-item">
-              <span class="ws-health-left">{ui_icon('link', 16, '#6366f1')} REST API v2 &amp; Hooks</span>
-              <span class="mono" style="font-size:12px;"><a href="/ws-json/ws/v2/" target="_blank">/ws-json/ws/v2/</a></span>
+              <span class="ws-health-left">{ui_icon('link', 16, '#6366f1')} Admin Bridge API</span>
+              <span class="mono" style="font-size:12px;"><a href="/ws-json/bk-scanai/v1/status" target="_blank">/ws-json/bk-scanai/v1/</a></span>
             </div>
           </div>
         </section>
@@ -899,7 +899,7 @@ def view_dashboard(user: dict[str, Any], notice: str = "", error: str = "") -> s
         <section class="ws-feed-card">
           <div class="ws-card-head">
             <h3>{ui_icon('clock', 17, '#0284c7')} <span>Platform Activity Feed</span></h3>
-            <span class="ws-muted" style="font-size:12px;">Live events across Studio, Hosting &amp; CMS</span>
+            <span class="ws-muted" style="font-size:12px;">Live events across BK ScanAI, Hosting &amp; CMS</span>
           </div>
           <div class="ws-feed-list">
             {feed_items_html}
@@ -908,68 +908,68 @@ def view_dashboard(user: dict[str, Any], notice: str = "", error: str = "") -> s
 
         <section class="ws-sectors-card">
           <div class="ws-card-head">
-            <h3>{ui_icon('layers', 17, '#4f46e5')} <span>Workspaces &amp; Sector Management</span></h3>
-            <a href="/ws-admin/docs" class="ws-muted" style="font-size:12px;font-weight:600;text-decoration:none;">A–Z Docs →</a>
+            <h3>{ui_icon('layers', 17, '#4f46e5')} <span>Core Administration Modules</span></h3>
+            <a href="/ws-admin/docs" class="ws-muted" style="font-size:12px;font-weight:600;text-decoration:none;">Docs →</a>
           </div>
           <div class="ws-sectors-grid">
-            <a href="/ws-admin/app-studio" class="ws-sector-tile">
+            <a href="/ws-admin/plugin-page?slug=bk-scanai-settings" class="ws-sector-tile">
               <div class="ws-sector-top">
-                <span class="ws-icon-box" style="width:28px;height:28px;background:#eef2ff;border-color:#c7d2fe;">{ui_icon('studio', 15, '#4f46e5')}</span>
-                <span class="ws-badge ws-badge-info">{len(d['mounted_apps'])} Apps</span>
+                <span class="ws-icon-box" style="width:28px;height:28px;background:#eff6ff;border-color:#bfdbfe;">{ui_icon('studio', 15, '#2563eb')}</span>
+                <span class="ws-badge ws-badge-info">23 Sections</span>
               </div>
               <div>
-                <p class="ws-sector-name">App Studio Runtime</p>
-                <p class="ws-sector-stat">Laravel · React · Python · PWA</p>
+                <p class="ws-sector-name">BK ScanAI Console</p>
+                <p class="ws-sector-stat">Users · OCR · AI Vault · Billing</p>
               </div>
-              <span class="ws-sector-link">Open Studio →</span>
+              <span class="ws-sector-link">Open Console →</span>
             </a>
 
-            <a href="/ws-admin/baas-models" class="ws-sector-tile">
+            <a href="/ws-admin/plugin-page?slug=bk-scanai-data-entry&section=data-entry-admin" class="ws-sector-tile">
               <div class="ws-sector-top">
-                <span class="ws-icon-box" style="width:28px;height:28px;background:#f0f9ff;border-color:#bae6fd;">{ui_icon('database', 15, '#0284c7')}</span>
-                <span class="ws-badge ws-badge-info">{len(d['collections'])} Models</span>
+                <span class="ws-icon-box" style="width:28px;height:28px;background:#f0f9ff;border-color:#bae6fd;">{ui_icon('edit', 15, '#0284c7')}</span>
+                <span class="ws-badge ws-badge-ok">Active</span>
               </div>
               <div>
-                <p class="ws-sector-name">Backend Data Models</p>
-                <p class="ws-sector-stat">Dynamic BaaS CRUD REST APIs</p>
+                <p class="ws-sector-name">BK Data Entry</p>
+                <p class="ws-sector-stat">OCR Engines · Thresholds · Exports</p>
               </div>
-              <span class="ws-sector-link">BaaS Collections →</span>
+              <span class="ws-sector-link">Manage Rules →</span>
             </a>
 
             <a href="/ws-admin/database" class="ws-sector-tile">
               <div class="ws-sector-top">
                 <span class="ws-icon-box" style="width:28px;height:28px;background:#f0fdfa;border-color:#99f6e4;">{ui_icon('database', 15, '#0f766e')}</span>
-                <span class="ws-badge ws-badge-ok">6 Engines</span>
+                <span class="ws-badge ws-badge-ok">SQL Studio</span>
               </div>
               <div>
                 <p class="ws-sector-name">Database Manager</p>
-                <p class="ws-sector-stat">SQL Console · Table Browser</p>
+                <p class="ws-sector-stat">Query Runner · Schema Browser</p>
               </div>
-              <span class="ws-sector-link">SQL Studio →</span>
+              <span class="ws-sector-link">Open SQL Studio →</span>
             </a>
 
             <a href="/ws-admin/public-html" class="ws-sector-tile">
               <div class="ws-sector-top">
                 <span class="ws-icon-box" style="width:28px;height:28px;background:#ecfdf5;border-color:#a7f3d0;">{ui_icon('folder-open', 15, '#059669')}</span>
-                <span class="ws-badge ws-badge-ok">{len(d['pub_projects'])} Sites</span>
+                <span class="ws-badge ws-badge-ok">{len(d['pub_projects'])} Project</span>
               </div>
               <div>
-                <p class="ws-sector-name">public_html Hosting</p>
-                <p class="ws-sector-stat">File Manager · Custom Domains</p>
+                <p class="ws-sector-name">public_html Files</p>
+                <p class="ws-sector-stat">File Explorer · Runtime Monitor</p>
               </div>
-              <span class="ws-sector-link">cPanel Manager →</span>
+              <span class="ws-sector-link">Manage Files →</span>
             </a>
 
-            <a href="/ws-admin/site-editor" class="ws-sector-tile">
+            <a href="/ws-admin/themes" class="ws-sector-tile">
               <div class="ws-sector-top">
                 <span class="ws-icon-box" style="width:28px;height:28px;background:#fff7ed;border-color:#fed7aa;">{ui_icon('palette', 15, '#ea580c')}</span>
-                <span class="ws-badge ws-badge-amber">FSE + Classic</span>
+                <span class="ws-badge ws-badge-amber">Studio Theme</span>
               </div>
               <div>
-                <p class="ws-sector-name">Appearance &amp; Themes</p>
-                <p class="ws-sector-stat">Site Editor · Menus · Widgets</p>
+                <p class="ws-sector-name">Themes &amp; Site Editor</p>
+                <p class="ws-sector-stat">Active: {esc_html(d['active_theme'])}</p>
               </div>
-              <span class="ws-sector-link">Theme Editor →</span>
+              <span class="ws-sector-link">Manage Appearance →</span>
             </a>
 
             <a href="/ws-admin/security" class="ws-sector-tile">
@@ -983,60 +983,6 @@ def view_dashboard(user: dict[str, Any], notice: str = "", error: str = "") -> s
               </div>
               <span class="ws-sector-link">Security Center →</span>
             </a>
-          </div>
-        </section>
-      </div>
-
-      <!-- Bottom Row: Quick Draft & Live Tooling -->
-      <div class="ws-bottom-grid">
-        <section class="ws-card">
-          <div class="ws-card-head" style="margin-bottom:12px;">
-            <h3>{ui_icon('edit', 16, '#0284c7')} <span>Quick Draft</span></h3>
-            <span class="ws-muted" style="font-size:12px;">Instant Post Authoring</span>
-          </div>
-          <form method="post" action="/ws-admin/">
-            <input type="hidden" name="action" value="quick_draft" />
-            <div class="ws-field">
-              <label class="ws-label" for="qd_title">Article Title</label>
-              <input id="qd_title" class="ws-input" type="text" name="post_title" placeholder="Title of your post..." required />
-            </div>
-            <div class="ws-field">
-              <label class="ws-label" for="qd_content">Content</label>
-              <textarea id="qd_content" class="ws-textarea" name="content" rows="3" placeholder="Jot down quick release notes or ideas..."></textarea>
-            </div>
-            <button type="submit" class="ws-btn ws-btn-primary" style="display:inline-flex;align-items:center;gap:6px;">
-              {ui_icon('post', 14, '#ffffff')}
-              <span>Save Draft</span>
-            </button>
-          </form>
-        </section>
-
-        <section class="ws-card">
-          <div class="ws-card-head" style="margin-bottom:12px;">
-            <h3>{ui_icon('terminal', 16, '#6366f1')} <span>Endpoints, CLI &amp; Cloudflare Tunnel</span></h3>
-            <a href="/ws-admin/cron" class="ws-muted" style="font-size:12px;font-weight:600;text-decoration:none;">Scheduled Cron →</a>
-          </div>
-          <div>
-            <div class="ws-health-item">
-              <span class="ws-health-left">{ui_icon('link', 15, '#0284c7')} WordPress REST API</span>
-              <span class="mono"><a href="/ws-json/ws/v2/" target="_blank">/ws-json/ws/v2/</a></span>
-            </div>
-            <div class="ws-health-item">
-              <span class="ws-health-left">{ui_icon('layers', 15, '#4f46e5')} Studio BaaS API</span>
-              <span class="mono">/ws-json/app/v1/&lt;collection&gt;</span>
-            </div>
-            <div class="ws-health-item">
-              <span class="ws-health-left">{ui_icon('globe', 15, '#059669')} RSS &amp; XML Sitemap</span>
-              <span class="mono"><a href="/feed/" target="_blank">/feed/</a> · <a href="/sitemap.xml" target="_blank">/sitemap.xml</a></span>
-            </div>
-            <div class="ws-health-item">
-              <span class="ws-health-left">{ui_icon('terminal', 15, '#b45309')} Cloudflare Worldwide Tunnel</span>
-              <code class="mono" style="font-size:11.5px;">python3 Tunnel/tunnel_manager.py</code>
-            </div>
-            <div class="ws-health-item">
-              <span class="ws-health-left">{ui_icon('box', 15, '#7c3aed')} Multi-OS Desktop Builder</span>
-              <a href="/ws-admin/app-builder" style="font-weight:600;color:#7c3aed;text-decoration:none;">Windows · macOS · Linux · APK →</a>
-            </div>
           </div>
         </section>
       </div>

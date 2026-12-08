@@ -9,19 +9,27 @@ import multer from 'multer';
 import { createServer as createViteServer } from 'vite';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import http from 'node:http';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { adminAuth } from '../../src/lib/firebase-admin.ts';
-import { requireAdmin, requireAuth, type AuthRequest } from './src/server/auth.ts';
+import { getWorkshopBridgeSecret, requireAdmin, requireAuth, type AuthRequest } from './src/server/auth.ts';
 import { generateDocumentEmbedding } from './src/server/aiExtractor.ts';
 import { testAiPromptWithSample, testAiProviderConnection } from './src/server/aiProviders.ts';
 import {
+  addDataEntryBlock,
   applyDataEntryCorrection,
+  applyDataEntryTableCorrection,
   createAndProcessDataEntryJob,
   getDataEntryAnalyticsAdmin,
   getDataEntryJobById,
   getDataEntrySettings,
   listDataEntryJobs,
+  listDataEntryLogs,
+  recordDataEntryLog,
+  reprocessDataEntryJob,
   saveDataEntrySettings,
 } from './src/server/dataEntryService.ts';
+import type { DataEntryToolMode } from './src/types.ts';
 import {
   generateDocxExport,
   generateJsonExport,
@@ -113,8 +121,158 @@ import type {
   UserStatus,
 } from './src/types.ts';
 
-const PORT = Number(process.env.PORT || 3000);
+const PORT = Number(process.env.APP_PORT || process.env.DEFAULT_APP_PORT || process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
+const WORKSHOP_PORT = Number(process.env.WORKSHOP_PORT || 3200);
+const WORKSHOP_HOST = '127.0.0.1';
+
+function resolveWorkshopRoot(): string | null {
+  const candidates = [
+    path.resolve(import.meta.dirname, '../..'),
+    path.resolve(process.cwd(), '../..'),
+    process.cwd(),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'manage.py'))) {
+      return dir;
+    }
+  }
+  return null;
+}
+
+const WORKSHOP_ROOT = resolveWorkshopRoot();
+let workshopChild: ChildProcess | null = null;
+let workshopStopping = false;
+
+function ensureWorkshopRunning(): void {
+  if (!WORKSHOP_ROOT || workshopChild || workshopStopping) return;
+  const pythonBin = process.env.WORKSHOP_PYTHON_BIN || 'python3';
+  const bridgeSecret = getWorkshopBridgeSecret();
+  const child = spawn(
+    pythonBin,
+    ['manage.py', 'runserver', `${WORKSHOP_HOST}:${WORKSHOP_PORT}`],
+    {
+      cwd: WORKSHOP_ROOT,
+      env: {
+        ...process.env,
+        PYTHONUNBUFFERED: '1',
+        BK_SCANAI_PORT: String(PORT),
+        WORKSHOP_ADMIN_BRIDGE_SECRET: bridgeSecret,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  workshopChild = child;
+
+  child.stdout?.on('data', (chunk: Buffer) => {
+    const line = chunk.toString('utf8').trim();
+    if (line) console.log(`[ws-admin] ${line}`);
+  });
+  child.stderr?.on('data', (chunk: Buffer) => {
+    const line = chunk.toString('utf8').trim();
+    if (line) console.error(`[ws-admin] ${line}`);
+  });
+  child.on('exit', (code, signal) => {
+    workshopChild = null;
+    if (!workshopStopping) {
+      console.warn(`[ws-admin] exited (code=${code}, signal=${signal}); restarting in 1.5s`);
+      setTimeout(() => {
+        ensureWorkshopRunning();
+      }, 1500);
+    }
+  });
+}
+
+const shutdownWorkshop = () => {
+  workshopStopping = true;
+  if (workshopChild && !workshopChild.killed) {
+    try {
+      workshopChild.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+  }
+};
+process.once('SIGINT', shutdownWorkshop);
+process.once('SIGTERM', shutdownWorkshop);
+process.once('exit', shutdownWorkshop);
+
+const WORKSHOP_PREFIXES = [
+  '/ws-admin',
+  '/wp-admin',
+  '/ws-login',
+  '/wp-login',
+  '/ws-signup',
+  '/ws-activate',
+  '/ws-json',
+  '/wp-json',
+  '/ws-content',
+  '/ws-includes',
+  '/apps',
+  '/ws-cron',
+  '/ws-comments-post',
+  '/ws-links-opml',
+  '/ws-mail',
+  '/ws-trackback',
+  '/ws-rpc',
+  '/xmlrpc.php',
+  '/feed',
+  '/sitemap.xml',
+  '/robots.txt',
+  '/public-html',
+];
+
+function isWorkshopPath(urlPath: string): boolean {
+  const clean = urlPath.split('?')[0] || '/';
+  return WORKSHOP_PREFIXES.some(
+    (prefix) => clean === prefix || clean.startsWith(`${prefix}/`) || clean.startsWith(`${prefix}.`)
+  );
+}
+
+function proxyToWorkshop(req: express.Request, res: express.Response, attempt = 0): void {
+  const headers: Record<string, string | string[] | undefined> = { ...req.headers };
+  headers['x-forwarded-host'] = req.headers.host || `127.0.0.1:${PORT}`;
+  headers['x-forwarded-proto'] = req.protocol || 'http';
+  headers['connection'] = 'close';
+
+  const proxyReq = http.request(
+    {
+      hostname: WORKSHOP_HOST,
+      port: WORKSHOP_PORT,
+      path: req.originalUrl,
+      method: req.method,
+      headers,
+    },
+    (proxyRes) => {
+      res.status(proxyRes.statusCode || 200);
+      for (const [k, v] of Object.entries(proxyRes.headers)) {
+        if (v !== undefined && k.toLowerCase() !== 'transfer-encoding') {
+          res.setHeader(k, v);
+        }
+      }
+      proxyRes.pipe(res);
+    }
+  );
+
+  proxyReq.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'ECONNREFUSED' && attempt < 18 && !res.headersSent) {
+      setTimeout(() => proxyToWorkshop(req, res, attempt + 1), 160);
+      return;
+    }
+    if (!res.headersSent) {
+      res.status(502).json({
+        error: 'Workshop admin service is starting. Please refresh in a moment.',
+        detail: err.message,
+      });
+    }
+  });
+
+  if (req.readableEnded) {
+    proxyReq.end();
+  } else {
+    req.pipe(proxyReq);
+  }
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -192,7 +350,21 @@ function checkFeatureAccess(
 }
 
 export async function createAppServer(options?: { skipVite?: boolean }) {
+  if (!options?.skipVite) {
+    ensureWorkshopRunning();
+  }
+
   const app = express();
+
+  // Streaming reverse proxy to Workshop CMS (ws-admin, ws-login, ws-json, etc.) before body parsers
+  app.use((req, res, next) => {
+    if (!options?.skipVite && isWorkshopPath(req.path)) {
+      proxyToWorkshop(req, res);
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '10mb' }));
 
   // Public API Gateway policy enforcement, rate limiting & traffic logging for REST endpoints
@@ -252,7 +424,7 @@ export async function createAppServer(options?: { skipVite?: boolean }) {
   });
 
   app.get('/api/cms/info', async (_req, res) => {
-    const cmsBase = (process.env.WORKSHOP_CMS_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '');
+    const cmsBase = (process.env.WORKSHOP_CMS_URL || '').replace(/\/+$/, '');
     const fallbackSettings = {
       siteName: 'BK ScanAI',
       tagline: 'AI-Powered Document Intelligence System',
@@ -270,20 +442,22 @@ export async function createAppServer(options?: { skipVite?: boolean }) {
     let connected = false;
     let cmsSettings: Record<string, unknown> = fallbackSettings;
 
-    try {
-      const resp = await fetch(`${cmsBase}/ws-json/bk-scanai/v1/settings`, {
-        signal: AbortSignal.timeout(1500),
-      });
-      if (resp.ok) {
-        const data = (await resp.json()) as { settings?: Record<string, unknown> };
-        if (data?.settings && typeof data.settings === 'object') {
-          const { supportEmail: _omitEmail, ...safeSettings } = data.settings;
-          cmsSettings = { ...fallbackSettings, ...safeSettings };
-          connected = true;
+    if (cmsBase) {
+      try {
+        const resp = await fetch(`${cmsBase}/ws-json/bk-scanai/v1/settings`, {
+          signal: AbortSignal.timeout(1500),
+        });
+        if (resp.ok) {
+          const data = (await resp.json()) as { settings?: Record<string, unknown> };
+          if (data?.settings && typeof data.settings === 'object') {
+            const { supportEmail: _omitEmail, ...safeSettings } = data.settings;
+            cmsSettings = { ...fallbackSettings, ...safeSettings };
+            connected = true;
+          }
         }
+      } catch {
+        // Standalone run without active Workshop CMS proxy
       }
-    } catch {
-      // Standalone run without active Workshop CMS proxy
     }
 
     res.json({
@@ -970,6 +1144,7 @@ export async function createAppServer(options?: { skipVite?: boolean }) {
   });
 
   // ==========================================
+  // ==========================================
   // BK DATA ENTRY OPERATOR REST APIS
   // ==========================================
 
@@ -977,9 +1152,27 @@ export async function createAppServer(options?: { skipVite?: boolean }) {
   app.post('/api/data-entry/upload', requireAuth, upload.single('file'), async (req: AuthRequest, res) => {
     try {
       const userUid = req.user!.uid;
+      const settings = await getDataEntrySettings();
+      const isAdmin = req.dbUser?.role === 'super_admin' || req.dbUser?.role === 'admin';
+      if (!settings.enabled || (settings.maintenanceMode && !isAdmin)) {
+        res.status(503).json({ error: 'BK Data Entry is currently disabled or under maintenance.' });
+        return;
+      }
+
       const file = req.file;
       if (!file) {
         res.status(400).json({ error: 'No document file uploaded.' });
+        return;
+      }
+
+      const planId = req.dbUser?.plan || 'starter';
+      const planLimit = settings.userDashboardConfig?.planGating?.[planId];
+      const maxMb = Math.min(
+        settings.processingLimits.maxUploadMb || 100,
+        planLimit?.maxUploadMb || settings.processingLimits.maxUploadMb || 100
+      );
+      if (file.size > maxMb * 1024 * 1024) {
+        res.status(413).json({ error: `File exceeds limit (${maxMb} MB maximum).` });
         return;
       }
 
@@ -989,8 +1182,9 @@ export async function createAppServer(options?: { skipVite?: boolean }) {
       fs.writeFileSync(tempPath, file.buffer);
 
       const jobName = (typeof req.body?.jobName === 'string' && req.body.jobName.trim()) || `Data Entry — ${file.originalname}`;
-      const defaultLanguage = (typeof req.body?.defaultLanguage === 'string' && req.body.defaultLanguage) || 'auto';
-      const defaultQualityMode = (typeof req.body?.qualityMode === 'string' && req.body.qualityMode) || 'high_accuracy';
+      const defaultLanguage = (typeof req.body?.defaultLanguage === 'string' && req.body.defaultLanguage) || settings.defaultLanguage;
+      const defaultQualityMode = (typeof req.body?.qualityMode === 'string' && req.body.qualityMode) || settings.defaultQualityMode;
+      const processingMode = (typeof req.body?.processingMode === 'string' ? req.body.processingMode : 'auto') as DataEntryToolMode;
 
       const job = await createAndProcessDataEntryJob(
         userUid,
@@ -1003,7 +1197,11 @@ export async function createAppServer(options?: { skipVite?: boolean }) {
             mimeType: file.mimetype,
           },
         ],
-        { defaultLanguage: defaultLanguage as any, defaultQualityMode: defaultQualityMode as any }
+        {
+          defaultLanguage: defaultLanguage as typeof settings.defaultLanguage,
+          defaultQualityMode: defaultQualityMode as typeof settings.defaultQualityMode,
+          processingMode,
+        }
       );
 
       try { fs.unlinkSync(tempPath); } catch {}
@@ -1014,12 +1212,30 @@ export async function createAppServer(options?: { skipVite?: boolean }) {
   });
 
   // Batch upload multiple files for data entry
-  app.post('/api/data-entry/batch-upload', requireAuth, upload.array('files', 50), async (req: AuthRequest, res) => {
+  app.post('/api/data-entry/batch-upload', requireAuth, upload.array('files', 100), async (req: AuthRequest, res) => {
     try {
       const userUid = req.user!.uid;
+      const settings = await getDataEntrySettings();
+      const isAdmin = req.dbUser?.role === 'super_admin' || req.dbUser?.role === 'admin';
+      if (!settings.enabled || (settings.maintenanceMode && !isAdmin)) {
+        res.status(503).json({ error: 'BK Data Entry is currently disabled or under maintenance.' });
+        return;
+      }
+
       const files = req.files as Express.Multer.File[];
       if (!files || files.length === 0) {
         res.status(400).json({ error: 'No files provided for batch processing.' });
+        return;
+      }
+
+      const planId = req.dbUser?.plan || 'starter';
+      const planLimit = settings.userDashboardConfig?.planGating?.[planId];
+      const maxBatch = Math.min(
+        settings.processingLimits.maxFilesPerBatch || 50,
+        planLimit?.maxFilesPerBatch || settings.processingLimits.maxFilesPerBatch || 50
+      );
+      if (files.length > maxBatch) {
+        res.status(400).json({ error: `Batch exceeds plan limit (${maxBatch} files max).` });
         return;
       }
 
@@ -1038,14 +1254,19 @@ export async function createAppServer(options?: { skipVite?: boolean }) {
       });
 
       const jobName = (typeof req.body?.jobName === 'string' && req.body.jobName.trim()) || `Batch Data Entry (${files.length} documents)`;
-      const defaultLanguage = (typeof req.body?.defaultLanguage === 'string' && req.body.defaultLanguage) || 'auto';
-      const defaultQualityMode = (typeof req.body?.qualityMode === 'string' && req.body.qualityMode) || 'high_accuracy';
+      const defaultLanguage = (typeof req.body?.defaultLanguage === 'string' && req.body.defaultLanguage) || settings.defaultLanguage;
+      const defaultQualityMode = (typeof req.body?.qualityMode === 'string' && req.body.qualityMode) || settings.defaultQualityMode;
+      const processingMode = (typeof req.body?.processingMode === 'string' ? req.body.processingMode : 'batch') as DataEntryToolMode;
 
       const job = await createAndProcessDataEntryJob(
         userUid,
         jobName,
         filePayloads,
-        { defaultLanguage: defaultLanguage as any, defaultQualityMode: defaultQualityMode as any }
+        {
+          defaultLanguage: defaultLanguage as typeof settings.defaultLanguage,
+          defaultQualityMode: defaultQualityMode as typeof settings.defaultQualityMode,
+          processingMode,
+        }
       );
 
       filePayloads.forEach((fp) => {
@@ -1166,6 +1387,45 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
     }
   });
 
+  // Stream original or enhanced media safely for Left Panel viewer
+  app.get('/api/data-entry/jobs/:id/media/:kind', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const jobId = String(req.params.id);
+      const kind = String(req.params.kind).toLowerCase();
+      const docId = typeof req.query.docId === 'string' ? req.query.docId : undefined;
+      const job = await getDataEntryJobById(jobId, req.user!.uid);
+      if (!job) {
+        res.status(404).json({ error: 'Job not found' });
+        return;
+      }
+      const doc = docId ? job.documents.find((d) => d.id === docId) : job.documents[0];
+      if (!doc) {
+        res.status(404).json({ error: 'Document not found' });
+        return;
+      }
+      const targetPath = kind === 'enhanced' ? doc.enhancedPath || doc.originalPath : doc.originalPath;
+      if (!targetPath || !fs.existsSync(targetPath)) {
+        res.status(404).json({ error: 'Media file not found on disk' });
+        return;
+      }
+      const ext = path.extname(targetPath).toLowerCase();
+      const mimeMap: Record<string, string> = {
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+        '.bmp': 'image/bmp',
+        '.tif': 'image/tiff',
+        '.tiff': 'image/tiff',
+        '.pdf': 'application/pdf',
+      };
+      res.setHeader('Content-Type', mimeMap[ext] || doc.mimeType || 'application/octet-stream');
+      fs.createReadStream(targetPath).pipe(res);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to stream media' });
+    }
+  });
+
   // Get job results
   app.get('/api/data-entry/jobs/:id/results', requireAuth, async (req: AuthRequest, res) => {
     try {
@@ -1211,37 +1471,74 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
     }
   });
 
-  // Human-in-the-Loop: Update manual correction and resolve uncertainties
+  // Human-in-the-Loop: Update block text, add missing block, or update table cells
   app.patch('/api/data-entry/jobs/:id/corrections', requireAuth, async (req: AuthRequest, res) => {
     try {
       const jobId = String(req.params.id);
       const documentId = String(req.body?.documentId || '');
+      const action = typeof req.body?.action === 'string' ? req.body.action : 'edit_block';
+      const userUid = req.user!.uid;
+
+      if (!documentId) {
+        res.status(400).json({ error: 'documentId is required' });
+        return;
+      }
+
+      if (action === 'add_block') {
+        const pageNumber = Number(req.body?.pageNumber) || 1;
+        const blockType = String(req.body?.blockType || 'paragraph') as any;
+        const text = String(req.body?.text || '').trim();
+        if (!text) {
+          res.status(400).json({ error: 'text is required when adding a block' });
+          return;
+        }
+        const result = await addDataEntryBlock(jobId, documentId, pageNumber, { type: blockType, text }, userUid);
+        res.json({ job: result.job, createdBlock: result.createdBlock });
+        return;
+      }
+
+      if (action === 'edit_table') {
+        const tableId = String(req.body?.tableId || '');
+        const headers = Array.isArray(req.body?.headers) ? req.body.headers.map(String) : [];
+        const rows = Array.isArray(req.body?.rows)
+          ? req.body.rows.map((r: unknown) => (Array.isArray(r) ? r.map(String) : []))
+          : [];
+        if (!tableId) {
+          res.status(400).json({ error: 'tableId is required for table edits' });
+          return;
+        }
+        const result = await applyDataEntryTableCorrection(jobId, documentId, tableId, headers, rows, userUid);
+        res.json({ job: result.job, updatedTable: result.updatedTable });
+        return;
+      }
+
       const blockId = String(req.body?.blockId || '');
       const correctedText = String(req.body?.correctedText || '');
       const isResolved = req.body?.isResolved !== undefined ? Boolean(req.body.isResolved) : true;
 
-      if (!documentId || !blockId) {
+      if (!blockId) {
         res.status(400).json({ error: 'documentId and blockId are required' });
         return;
       }
 
-      const result = await applyDataEntryCorrection(jobId, documentId, blockId, correctedText, isResolved);
+      const result = await applyDataEntryCorrection(jobId, documentId, blockId, correctedText, isResolved, userUid);
       res.json({ job: result.job, updatedBlock: result.updatedBlock });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Correction failed' });
     }
   });
 
-  // Reprocess a job or document
+  // Reprocess a job or specific document from original source
   app.post('/api/data-entry/jobs/:id/reprocess', requireAuth, async (req: AuthRequest, res) => {
     try {
       const jobId = String(req.params.id);
-      const job = await getDataEntryJobById(jobId, req.user!.uid);
-      if (!job) {
-        res.status(404).json({ error: 'Job not found' });
-        return;
-      }
-      res.json({ message: 'Reprocess request queued', job });
+      const job = await reprocessDataEntryJob(jobId, req.user!.uid, {
+        documentId: typeof req.body?.documentId === 'string' ? req.body.documentId : undefined,
+        qualityMode: req.body?.qualityMode,
+        defaultLanguage: req.body?.defaultLanguage,
+        processingMode: req.body?.processingMode,
+      });
+      res.json({ message: 'Reprocessed from original source document', job });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Reprocess failed' });
     }
@@ -1275,6 +1572,13 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
       const format = String(req.params.format).toLowerCase();
       const docId = typeof req.query.docId === 'string' ? req.query.docId : undefined;
 
+      const settings = await getDataEntrySettings();
+      const formatKey = format as keyof typeof settings.enabledExportFormats;
+      if (formatKey in settings.enabledExportFormats && settings.enabledExportFormats[formatKey] === false) {
+        res.status(403).json({ error: `Export format ${format.toUpperCase()} is disabled by administrator.` });
+        return;
+      }
+
       const job = await getDataEntryJobById(jobId, req.user!.uid);
       if (!job) {
         res.status(404).json({ error: 'Job not found' });
@@ -1287,36 +1591,44 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
       }
 
       const safeBase = targetDoc.filename.replace(/[^a-zA-Z0-9_\u0980-\u09FF.-]/g, '_').replace(/\.[^/.]+$/, '');
+      recordDataEntryLog({
+        level: 'info',
+        category: 'export',
+        jobId,
+        documentId: targetDoc.id,
+        userUid: req.user!.uid,
+        message: `Exported ${targetDoc.filename} as ${format.toUpperCase()}`,
+      });
 
       if (format === 'txt') {
         const txt = generateTxtExport(targetDoc);
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="${safeBase}_transcription.txt"`);
+        res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(safeBase)}_transcription.txt"`);
         res.send(txt);
       } else if (format === 'json') {
         const json = generateJsonExport(targetDoc);
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="${safeBase}_reconstructed.json"`);
+        res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(safeBase)}_reconstructed.json"`);
         res.send(json);
       } else if (format === 'docx') {
         const docxBuf = await generateDocxExport(targetDoc);
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-        res.setHeader('Content-Disposition', `attachment; filename="${safeBase}_document.docx"`);
+        res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(safeBase)}_document.docx"`);
         res.send(docxBuf);
       } else if (format === 'xlsx') {
         const xlsxBuf = generateXlsxExport(targetDoc);
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        res.setHeader('Content-Disposition', `attachment; filename="${safeBase}_tables.xlsx"`);
+        res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(safeBase)}_tables.xlsx"`);
         res.send(xlsxBuf);
       } else if (format === 'pdf') {
         const pdfBuf = await generatePdfExport(targetDoc);
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="${safeBase}_searchable.pdf"`);
+        res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(safeBase)}_searchable.pdf"`);
         res.send(pdfBuf);
       } else if (format === 'zip') {
-        const zipBuf = await generateZipExport(targetDoc);
+        const zipBuf = await generateZipExport(targetDoc, settings.enabledExportFormats);
         res.setHeader('Content-Type', 'application/zip');
-        res.setHeader('Content-Disposition', `attachment; filename="${safeBase}_all_formats.zip"`);
+        res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(safeBase)}_all_formats.zip"`);
         res.send(zipBuf);
       } else {
         res.status(400).json({ error: `Unsupported export format: ${format}. Supported: txt, json, docx, xlsx, pdf, zip` });
@@ -1339,8 +1651,17 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
 
   app.put('/api/data-entry/settings', requireAuth, async (req: AuthRequest, res) => {
     try {
-      const patch = req.body ?? {};
-      const updated = await saveDataEntrySettings(patch);
+      const body = req.body ?? {};
+      const current = await getDataEntrySettings();
+      const safePatch: Record<string, unknown> = {};
+      if (body.defaultLanguage) safePatch.defaultLanguage = body.defaultLanguage;
+      if (body.defaultQualityMode && current.userDashboardConfig?.allowUserQualitySelection !== false) {
+        safePatch.defaultQualityMode = body.defaultQualityMode;
+      }
+      if (body.enhancementToggles && current.userDashboardConfig?.allowUserEnhancementToggle !== false) {
+        safePatch.enhancementToggles = body.enhancementToggles;
+      }
+      const updated = await saveDataEntrySettings(safePatch, req.user!.uid);
       res.json({ settings: updated });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update settings' });
@@ -1360,12 +1681,12 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
   app.put('/api/admin/data-entry/settings', requireAdmin('admin:config'), async (req: AuthRequest, res) => {
     try {
       const patch = req.body ?? {};
-      const updated = await saveDataEntrySettings(patch);
+      const updated = await saveDataEntrySettings(patch, req.dbUser?.uid ?? undefined);
       await recordAuditLog({
         actorUid: req.dbUser?.uid ?? null,
         actorEmail: req.dbUser?.email ?? null,
         actorRole: req.dbUser?.role ?? null,
-        action: 'Updated BK Data Entry Operator admin configuration',
+        action: 'Updated BK Data Entry admin configuration',
         category: 'admin',
         details: patch,
         targetId: null,
@@ -1386,7 +1707,85 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
     }
   });
 
+  app.get('/api/admin/data-entry/logs', requireAdmin('admin:audit'), async (req, res) => {
+    try {
+      const level = typeof req.query.level === 'string' ? req.query.level : undefined;
+      const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+      const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 150;
+      const logs = listDataEntryLogs({ level, category, limit });
+      res.json({ logs });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load logs' });
+    }
+  });
+
+  app.post('/api/admin/data-entry/providers/test', requireAdmin('admin:ai_providers'), async (req, res) => {
+    try {
+      const providerId = typeof req.body?.providerId === 'string' ? req.body.providerId : '';
+      if (providerId) {
+        const result = await testAiProviderConnection(providerId);
+        res.json({ result });
+        return;
+      }
+
+      const customEndpoint = typeof req.body?.customOcrEndpoint === 'string' ? req.body.customOcrEndpoint.trim() : '';
+      if (customEndpoint) {
+        const t0 = Date.now();
+        try {
+          const resp = await fetch(customEndpoint, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
+          res.json({
+            result: {
+              ok: resp.ok || resp.status < 500,
+              status: `HTTP ${resp.status}`,
+              latencyMs: Date.now() - t0,
+              message: `Custom OCR endpoint responded with HTTP ${resp.status}`,
+            },
+          });
+        } catch (netErr) {
+          res.json({
+            result: {
+              ok: false,
+              status: 'unreachable',
+              latencyMs: Date.now() - t0,
+              message: netErr instanceof Error ? netErr.message : 'Endpoint unreachable',
+            },
+          });
+        }
+        return;
+      }
+
+      const hasEnvGemini = Boolean(process.env.GEMINI_API_KEY);
+      res.json({
+        result: {
+          ok: hasEnvGemini,
+          status: hasEnvGemini ? 'configured' : 'missing_key',
+          latencyMs: 1,
+          message: hasEnvGemini
+            ? 'Server-side GEMINI_API_KEY is active for Gemini Vision OCR.'
+            : 'GEMINI_API_KEY is not set in server environment; heuristic OCR baseline is active.',
+        },
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Provider test failed' });
+    }
+  });
+
   // ========== WORKSHOP ADMINISTRATION EXCLUSIVE BACKEND APIs (/api/admin/*) ==========
+
+  app.get('/api/admin/workshop-sso', requireAdmin('admin:overview'), (req: AuthRequest, res) => {
+    const actor = String(req.dbUser?.email || 'workshop-admin');
+    const ts = Date.now();
+    const sig = crypto
+      .createHmac('sha256', getWorkshopBridgeSecret())
+      .update(`ws-sso:${actor}:${ts}`)
+      .digest('hex');
+    const rawRedirect = typeof req.query.redirect === 'string' ? req.query.redirect : '/ws-admin/';
+    const safeRedirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/ws-admin/';
+    const ssoUrl =
+      `/ws-login?action=sso&actor=${encodeURIComponent(actor)}` +
+      `&ts=${ts}&sig=${sig}&redirect_to=${encodeURIComponent(safeRedirect)}`;
+    res.json({ ssoUrl });
+  });
 
   app.get('/api/admin/overview', requireAdmin('admin:overview'), async (req, res) => {
     try {

@@ -430,6 +430,7 @@ export type UserDashboardTab =
   | 'dashboard'
   | 'upload'
   | 'data_entry'
+  | 'data_entry_admin'
   | 'validation'
   | 'cross_verify'
   | 'search'
@@ -460,6 +461,7 @@ export interface DashboardCustomization {
     dashboard: DashboardModuleConfig;
     upload: DashboardModuleConfig;
     data_entry: DashboardModuleConfig;
+    data_entry_admin?: DashboardModuleConfig;
     validation: DashboardModuleConfig;
     cross_verify: DashboardModuleConfig;
     search: DashboardModuleConfig;
@@ -894,12 +896,23 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
       },
       data_entry: {
         enabled: true,
-        label: 'BK Data Entry Operator',
+        label: 'BK Data Entry',
         description: 'AI document transcription, data entry & exact format reconstruction',
         icon: 'Keyboard',
         order: 3,
         minPlan: 'starter',
-        allowedRoles: ['super_admin', 'admin', 'analyst', 'user'],
+        allowedRoles: ['super_admin', 'admin', 'ai_service_manager', 'doc_processing_manager', 'analyst', 'user'],
+        aiModelOverride: null,
+        maintenanceMode: false,
+      },
+      data_entry_admin: {
+        enabled: true,
+        label: 'Data Entry Admin',
+        description: 'Workshop administration for OCR engines, enhancement, prompts, limits & logs',
+        icon: 'Sliders',
+        order: 10,
+        minPlan: 'starter',
+        allowedRoles: ['super_admin', 'admin', 'ai_service_manager', 'doc_processing_manager'],
         aiModelOverride: null,
         maintenanceMode: false,
       },
@@ -1347,6 +1360,23 @@ export interface DataEntryBlock {
   };
 }
 
+export type DataEntryToolMode =
+  | 'auto'
+  | 'image_to_text'
+  | 'pdf_to_text'
+  | 'handwriting'
+  | 'blurry_recovery'
+  | 'table_reconstruction'
+  | 'exact_format_copy'
+  | 'batch';
+
+export interface DataEntryMergedCell {
+  row: number;
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+}
+
 export interface DataEntryTable {
   id: string;
   title?: string;
@@ -1354,6 +1384,9 @@ export interface DataEntryTable {
   rows: string[][];
   confidence: number;
   boundingBox?: DataEntryBoundingBox;
+  mergedCells?: DataEntryMergedCell[];
+  columnAlignments?: Array<'left' | 'center' | 'right'>;
+  hasBorders?: boolean;
 }
 
 export interface DataEntryPage {
@@ -1364,6 +1397,20 @@ export interface DataEntryPage {
   enhancedImageUrl?: string;
   blocks: DataEntryBlock[];
   tables: DataEntryTable[];
+  headerText?: string;
+  footerText?: string;
+  detectedOrientation?: number;
+  reconstructionNotes?: string[];
+}
+
+export interface DataEntryCorrectionRecord {
+  id: string;
+  timestamp: string;
+  targetType: 'block' | 'table' | 'new_block';
+  targetId: string;
+  previousText: string;
+  correctedText: string;
+  actorUid?: string;
 }
 
 export interface DataEntryDocument {
@@ -1373,6 +1420,7 @@ export interface DataEntryDocument {
   fileSizeBytes: number;
   mimeType: string;
   detectedFormat: string;
+  processingMode?: DataEntryToolMode;
   originalPath: string;
   enhancedPath?: string;
   previewUrl?: string;
@@ -1388,6 +1436,16 @@ export interface DataEntryDocument {
   confidenceScore: number;
   uncertainBlocksCount: number;
   pages: DataEntryPage[];
+  layoutDifferences?: string[];
+  correctionHistory?: DataEntryCorrectionRecord[];
+  headerText?: string;
+  footerText?: string;
+  processingTimeMs?: number;
+  estimatedCostUsd?: number;
+  tokenUsage?: {
+    inputTokens: number;
+    outputTokens: number;
+  };
   exportUrls?: {
     txt?: string;
     json?: string;
@@ -1427,8 +1485,37 @@ export interface DataEntryJob {
   updatedAt: string;
 }
 
+export interface DataEntryLogEntry {
+  id: string;
+  timestamp: string;
+  level: 'info' | 'warning' | 'error';
+  category: 'upload' | 'enhancement' | 'ocr' | 'reconstruction' | 'export' | 'admin' | 'reprocess';
+  jobId?: string;
+  documentId?: string;
+  userUid?: string;
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+export interface DataEntryPromptVersion {
+  id: string;
+  key: 'transcription' | 'handwriting' | 'tableReconstruction' | 'uncertaintyReview';
+  version: number;
+  prompt: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface DataEntryPlanLimit {
+  maxFilesPerBatch: number;
+  maxUploadMb: number;
+  extremeRecoveryAllowed: boolean;
+  allowedExports: string[];
+}
+
 export interface DataEntrySettings {
   enabled: boolean;
+  maintenanceMode?: boolean;
   serviceName: string;
   description: string;
   defaultLanguage: 'auto' | 'bn' | 'en' | 'ar' | 'hi';
@@ -1454,6 +1541,14 @@ export interface DataEntrySettings {
     upscale: boolean;
     adaptiveThreshold: boolean;
   };
+  enhancementSettings?: {
+    brightness: boolean;
+    backgroundCleanup: boolean;
+    shadowRemoval: boolean;
+    blurReduction: boolean;
+    perspectiveCorrection: boolean;
+    autoThresholdStrength: 'gentle' | 'balanced' | 'aggressive';
+  };
   processingLimits: {
     maxUploadMb: number;
     maxFilesPerBatch: number;
@@ -1466,17 +1561,45 @@ export interface DataEntrySettings {
     fallbackEngine: string;
     supportedLanguages: string[];
   };
+  ocrEngineConfig?: {
+    geminiVisionEnabled: boolean;
+    heuristicFallbackEnabled: boolean;
+    customOcrEndpoint: string;
+    handwritingMode: boolean;
+    multiEngineCompare: boolean;
+  };
+  reconstructionSettings?: {
+    preserveFormatting: boolean;
+    preserveTables: boolean;
+    preserveLineBreaks: boolean;
+    preserveHeadersFooters: boolean;
+    preserveNumberingAndLists: boolean;
+    multiColumnOrder: 'auto' | 'single' | 'multi';
+    flagUncertainTokens: boolean;
+    antiHallucinationStrict: boolean;
+  };
   promptTemplates: {
     transcription: string;
     handwriting: string;
     tableReconstruction: string;
     uncertaintyReview: string;
   };
+  promptVersions?: DataEntryPromptVersion[];
+  userDashboardConfig?: {
+    showToolsHome: boolean;
+    allowUserQualitySelection: boolean;
+    allowUserEnhancementToggle: boolean;
+    allowReprocess: boolean;
+    allowManualBlockAdd: boolean;
+    enabledTools: DataEntryToolMode[];
+    planGating: Record<string, DataEntryPlanLimit>;
+  };
 }
 
 export const DEFAULT_DATA_ENTRY_SETTINGS: DataEntrySettings = {
   enabled: true,
-  serviceName: 'BK Data Entry Operator',
+  maintenanceMode: false,
+  serviceName: 'BK Data Entry',
   description: 'AI-Powered Intelligent Document Transcription, Data Entry & Exact Format Reconstruction System',
   defaultLanguage: 'auto',
   defaultQualityMode: 'high_accuracy',
@@ -1501,6 +1624,14 @@ export const DEFAULT_DATA_ENTRY_SETTINGS: DataEntrySettings = {
     upscale: true,
     adaptiveThreshold: true,
   },
+  enhancementSettings: {
+    brightness: true,
+    backgroundCleanup: true,
+    shadowRemoval: true,
+    blurReduction: true,
+    perspectiveCorrection: true,
+    autoThresholdStrength: 'balanced',
+  },
   processingLimits: {
     maxUploadMb: 100,
     maxFilesPerBatch: 50,
@@ -1509,9 +1640,26 @@ export const DEFAULT_DATA_ENTRY_SETTINGS: DataEntrySettings = {
     workerConcurrency: 4,
   },
   ocrSettings: {
-    primaryEngine: 'gemini-2.5-flash-vision',
+    primaryEngine: 'gemini-4-hydrogen',
     fallbackEngine: 'heuristic-ocr',
     supportedLanguages: ['bn', 'en', 'ar', 'hi'],
+  },
+  ocrEngineConfig: {
+    geminiVisionEnabled: true,
+    heuristicFallbackEnabled: true,
+    customOcrEndpoint: '',
+    handwritingMode: true,
+    multiEngineCompare: true,
+  },
+  reconstructionSettings: {
+    preserveFormatting: true,
+    preserveTables: true,
+    preserveLineBreaks: true,
+    preserveHeadersFooters: true,
+    preserveNumberingAndLists: true,
+    multiColumnOrder: 'auto',
+    flagUncertainTokens: true,
+    antiHallucinationStrict: true,
   },
   promptTemplates: {
     transcription:
@@ -1523,5 +1671,44 @@ export const DEFAULT_DATA_ENTRY_SETTINGS: DataEntrySettings = {
     uncertaintyReview:
       'Identify unclear, low-contrast, or faded words. Return alternative readings as candidate suggestions along with localized bounding box coordinates.',
   },
+  promptVersions: [],
+  userDashboardConfig: {
+    showToolsHome: true,
+    allowUserQualitySelection: true,
+    allowUserEnhancementToggle: true,
+    allowReprocess: true,
+    allowManualBlockAdd: true,
+    enabledTools: [
+      'auto',
+      'image_to_text',
+      'pdf_to_text',
+      'handwriting',
+      'blurry_recovery',
+      'table_reconstruction',
+      'exact_format_copy',
+      'batch',
+    ],
+    planGating: {
+      starter: {
+        maxFilesPerBatch: 10,
+        maxUploadMb: 25,
+        extremeRecoveryAllowed: true,
+        allowedExports: ['txt', 'json', 'docx', 'xlsx', 'pdf', 'zip'],
+      },
+      professional: {
+        maxFilesPerBatch: 50,
+        maxUploadMb: 100,
+        extremeRecoveryAllowed: true,
+        allowedExports: ['txt', 'json', 'docx', 'xlsx', 'pdf', 'zip'],
+      },
+      enterprise: {
+        maxFilesPerBatch: 200,
+        maxUploadMb: 250,
+        extremeRecoveryAllowed: true,
+        allowedExports: ['txt', 'json', 'docx', 'xlsx', 'pdf', 'zip'],
+      },
+    },
+  },
 };
+
 

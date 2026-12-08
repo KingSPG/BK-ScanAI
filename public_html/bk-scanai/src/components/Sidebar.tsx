@@ -4,6 +4,7 @@ import {
   CheckSquare,
   Code2,
   CreditCard,
+  ExternalLink,
   FileCheck2,
   GitCompareArrows,
   Keyboard,
@@ -12,6 +13,8 @@ import {
   LogOut,
   Search,
   Settings,
+  ShieldCheck,
+  Sliders,
   UploadCloud,
   X,
 } from 'lucide-react';
@@ -33,6 +36,7 @@ interface SidebarProps {
   totalPagesProcessed: number;
   onOpenDocs: () => void;
   onBackToLanding: () => void;
+  onOpenWorkshopAdmin?: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   userName?: string | null;
@@ -50,6 +54,22 @@ const PLAN_RANK: Record<string, number> = {
   enterprise: 3,
 };
 
+type SidebarSectionGroup = 'core' | 'workflows' | 'governance';
+
+const TAB_GROUP_MAP: Record<NavTab, SidebarSectionGroup> = {
+  dashboard: 'core',
+  upload: 'core',
+  documents: 'core',
+  data_entry: 'workflows',
+  validation: 'workflows',
+  cross_verify: 'workflows',
+  search: 'workflows',
+  analytics: 'governance',
+  subscription: 'governance',
+  settings: 'governance',
+  data_entry_admin: 'governance',
+};
+
 export function Sidebar({
   activeTab,
   onSelectTab,
@@ -57,6 +77,7 @@ export function Sidebar({
   totalPagesProcessed,
   onOpenDocs,
   onBackToLanding,
+  onOpenWorkshopAdmin,
   mobileOpen,
   onCloseMobile,
   userName,
@@ -88,6 +109,7 @@ export function Sidebar({
     minPlan: SubscriptionPlanId;
     allowedRoles?: string[];
     maintenanceMode?: boolean;
+    group: SidebarSectionGroup;
   }> = [
     {
       id: 'dashboard',
@@ -98,6 +120,7 @@ export function Sidebar({
       minPlan: mods.dashboard.minPlan ?? 'starter',
       allowedRoles: mods.dashboard.allowedRoles,
       maintenanceMode: mods.dashboard.maintenanceMode,
+      group: TAB_GROUP_MAP.dashboard,
     },
     {
       id: 'upload',
@@ -108,26 +131,29 @@ export function Sidebar({
       minPlan: mods.upload.minPlan ?? 'starter',
       allowedRoles: mods.upload.allowedRoles,
       maintenanceMode: mods.upload.maintenanceMode,
+      group: TAB_GROUP_MAP.upload,
     },
     {
       id: 'data_entry',
-      label: mods.data_entry?.label || 'BK Data Entry Operator',
+      label: mods.data_entry?.label || 'BK Data Entry',
       icon: Keyboard,
       enabled: mods.data_entry?.enabled ?? true,
       order: mods.data_entry?.order ?? 3,
       minPlan: mods.data_entry?.minPlan ?? 'starter',
       allowedRoles: mods.data_entry?.allowedRoles,
       maintenanceMode: mods.data_entry?.maintenanceMode,
+      group: TAB_GROUP_MAP.data_entry,
     },
     {
       id: 'documents',
       label: mods.documents.label,
       icon: FileCheck2,
       enabled: mods.documents.enabled,
-      order: mods.documents.order ?? 3,
+      order: mods.documents.order ?? 4,
       minPlan: mods.documents.minPlan ?? 'starter',
       allowedRoles: mods.documents.allowedRoles,
       maintenanceMode: mods.documents.maintenanceMode,
+      group: TAB_GROUP_MAP.documents,
     },
     {
       id: 'validation',
@@ -135,66 +161,150 @@ export function Sidebar({
       icon: CheckSquare,
       badge: reviewCount,
       enabled: mods.validation.enabled,
-      order: mods.validation.order ?? 4,
+      order: mods.validation.order ?? 5,
       minPlan: mods.validation.minPlan ?? 'starter',
       allowedRoles: mods.validation.allowedRoles,
       maintenanceMode: mods.validation.maintenanceMode,
+      group: TAB_GROUP_MAP.validation,
     },
     {
       id: 'cross_verify',
       label: mods.cross_verify.label,
       icon: GitCompareArrows,
       enabled: mods.cross_verify.enabled,
-      order: mods.cross_verify.order ?? 5,
+      order: mods.cross_verify.order ?? 6,
       minPlan: mods.cross_verify.minPlan ?? 'starter',
       allowedRoles: mods.cross_verify.allowedRoles,
       maintenanceMode: mods.cross_verify.maintenanceMode,
+      group: TAB_GROUP_MAP.cross_verify,
     },
     {
       id: 'search',
       label: mods.search.label,
       icon: Search,
       enabled: mods.search.enabled,
-      order: mods.search.order ?? 6,
+      order: mods.search.order ?? 7,
       minPlan: mods.search.minPlan ?? 'starter',
       allowedRoles: mods.search.allowedRoles,
       maintenanceMode: mods.search.maintenanceMode,
+      group: TAB_GROUP_MAP.search,
     },
     {
       id: 'analytics',
       label: mods.analytics.label,
       icon: BarChart3,
       enabled: mods.analytics.enabled,
-      order: mods.analytics.order ?? 7,
+      order: mods.analytics.order ?? 8,
       minPlan: mods.analytics.minPlan ?? 'starter',
       allowedRoles: mods.analytics.allowedRoles,
       maintenanceMode: mods.analytics.maintenanceMode,
+      group: TAB_GROUP_MAP.analytics,
     },
     {
       id: 'subscription',
       label: mods.subscription.label,
       icon: CreditCard,
       enabled: mods.subscription.enabled,
-      order: mods.subscription.order ?? 8,
+      order: mods.subscription.order ?? 9,
       minPlan: mods.subscription.minPlan ?? 'starter',
       allowedRoles: mods.subscription.allowedRoles,
       maintenanceMode: mods.subscription.maintenanceMode,
+      group: TAB_GROUP_MAP.subscription,
     },
     {
       id: 'settings',
       label: mods.settings.label,
       icon: Settings,
       enabled: mods.settings.enabled,
-      order: mods.settings.order ?? 9,
+      order: mods.settings.order ?? 10,
       minPlan: mods.settings.minPlan ?? 'starter',
       allowedRoles: mods.settings.allowedRoles,
       maintenanceMode: mods.settings.maintenanceMode,
+      group: TAB_GROUP_MAP.settings,
     },
+    ...(userProfile && ['super_admin', 'admin', 'ai_service_manager', 'doc_processing_manager'].includes(userProfile.role)
+      ? [
+          {
+            id: 'data_entry_admin' as NavTab,
+            label: mods.data_entry_admin?.label || 'Data Entry Admin',
+            icon: Sliders,
+            enabled: mods.data_entry_admin?.enabled ?? true,
+            order: mods.data_entry_admin?.order ?? 11,
+            minPlan: mods.data_entry_admin?.minPlan ?? 'starter',
+            allowedRoles: mods.data_entry_admin?.allowedRoles ?? ['super_admin', 'admin', 'ai_service_manager', 'doc_processing_manager'],
+            maintenanceMode: mods.data_entry_admin?.maintenanceMode,
+            group: 'governance' as SidebarSectionGroup,
+          },
+        ]
+      : []),
   ];
 
   const navItems = rawNavItems
     .filter((item) => item.enabled && isRoleAllowed(item.allowedRoles))
     .sort((a, b) => a.order - b.order);
+
+  const sectionDefs: Array<{ key: SidebarSectionGroup; label: string }> = [
+    { key: 'core', label: 'Workspace' },
+    { key: 'workflows', label: 'AI Pipelines' },
+    { key: 'governance', label: 'Account & Control' },
+  ];
+
+  const renderNavItem = (item: (typeof navItems)[number]) => {
+    const Icon = item.icon;
+    const isActive = activeTab === item.id;
+    const userPlanRank = PLAN_RANK[userPlan] ?? 2;
+    const minPlanRank = PLAN_RANK[item.minPlan] ?? 1;
+    const isPlanLocked = userProfile && !bypassRestrictions && userPlanRank < minPlanRank;
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => {
+          onSelectTab(isPlanLocked ? 'subscription' : item.id);
+          onCloseMobile();
+        }}
+        title={
+          isPlanLocked
+            ? `Requires ${item.minPlan} plan`
+            : item.maintenanceMode
+              ? 'Module is under scheduled maintenance'
+              : undefined
+        }
+        className={`group relative flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+          isActive
+            ? 'bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-sm'
+            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+        }`}
+      >
+        {isActive && (
+          <span
+            aria-hidden="true"
+            className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r bg-sky-300"
+          />
+        )}
+        <span className="flex min-w-0 items-center gap-3">
+          <Icon
+            className={`h-[18px] w-[18px] shrink-0 ${
+              isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'
+            }`}
+          />
+          <span className="truncate whitespace-nowrap">{item.label}</span>
+        </span>
+        {isPlanLocked ? (
+          <Lock className="ml-2 h-3.5 w-3.5 shrink-0 text-amber-400" />
+        ) : item.maintenanceMode ? (
+          <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-300">
+            Maint
+          </span>
+        ) : typeof item.badge === 'number' && item.badge > 0 ? (
+          <span className="ml-2 inline-flex min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
+            {item.badge}
+          </span>
+        ) : null}
+      </button>
+    );
+  };
 
   const content = (
     <aside className="flex h-full w-64 flex-col justify-between border-r border-white/10 bg-gradient-to-b from-[#071436] via-[#0B1C49] to-[#081538] text-slate-200">
@@ -225,88 +335,66 @@ export function Sidebar({
           </button>
         </div>
 
-        <nav className="mt-1 space-y-1 px-3" aria-label="Workspace navigation">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            const userPlanRank = PLAN_RANK[userPlan] ?? 2;
-            const minPlanRank = PLAN_RANK[item.minPlan] ?? 1;
-            const isPlanLocked =
-              userProfile &&
-              !bypassRestrictions &&
-              userPlanRank < minPlanRank;
-
+        <nav className="mt-1 space-y-4 px-3 pb-3" aria-label="Workspace navigation">
+          {sectionDefs.map((sec) => {
+            const groupItems = navItems.filter((item) => item.group === sec.key);
+            if (groupItems.length === 0) return null;
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  onSelectTab(isPlanLocked ? 'subscription' : item.id);
-                  onCloseMobile();
-                }}
-                title={
-                  isPlanLocked
-                    ? `Requires ${item.minPlan} plan`
-                    : item.maintenanceMode
-                      ? 'Module is under scheduled maintenance'
-                      : undefined
-                }
-                className={`group flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
-                  isActive
-                    ? 'bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <span className="flex min-w-0 items-center gap-3">
-                  <Icon
-                    className={`h-[18px] w-[18px] shrink-0 ${
-                      isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'
-                    }`}
-                  />
-                  <span className="truncate whitespace-nowrap">{item.label}</span>
-                </span>
-                {isPlanLocked ? (
-                  <Lock className="ml-2 h-3.5 w-3.5 shrink-0 text-amber-400" />
-                ) : item.maintenanceMode ? (
-                  <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-300">
-                    Maint
-                  </span>
-                ) : typeof item.badge === 'number' && item.badge > 0 ? (
-                  <span className="ml-2 inline-flex min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
-                    {item.badge}
-                  </span>
-                ) : null}
-              </button>
+              <div key={sec.key} className="space-y-1">
+                <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400/80">
+                  {sec.label}
+                </div>
+                {groupItems.map(renderNavItem)}
+              </div>
             );
           })}
 
-          {mods.apiDocs.enabled && isRoleAllowed(mods.apiDocs.allowedRoles) && (
-            <button
-              type="button"
-              onClick={() => {
-                onOpenDocs();
-                onCloseMobile();
-              }}
-              className="group flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              <Code2 className="h-[18px] w-[18px] shrink-0 text-slate-400 group-hover:text-white" />
-              <span className="truncate whitespace-nowrap">{mods.apiDocs.label}</span>
-            </button>
-          )}
+          <div className="space-y-1 border-t border-white/10 pt-3">
+            {bypassRestrictions && onOpenWorkshopAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenWorkshopAdmin();
+                  onCloseMobile();
+                }}
+                className="group flex w-full items-center justify-between rounded-xl border border-sky-400/25 bg-sky-500/15 px-3.5 py-2.5 text-sm font-semibold text-sky-200 transition-colors hover:bg-sky-500/25 hover:text-white"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <ShieldCheck className="h-[18px] w-[18px] shrink-0 text-sky-300" />
+                  <span className="truncate whitespace-nowrap">Workshop Admin</span>
+                </span>
+                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-sky-300" />
+              </button>
+            )}
 
-          {mods.landingLink.enabled && (
-            <button
-              type="button"
-              onClick={() => {
-                onBackToLanding();
-                onCloseMobile();
-              }}
-              className="group flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-sky-300 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              <ArrowLeft className="h-[18px] w-[18px] shrink-0" />
-              <span className="truncate whitespace-nowrap">{mods.landingLink.label}</span>
-            </button>
-          )}
+            {mods.apiDocs.enabled && isRoleAllowed(mods.apiDocs.allowedRoles) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenDocs();
+                  onCloseMobile();
+                }}
+                className="group flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <Code2 className="h-[18px] w-[18px] shrink-0 text-slate-400 group-hover:text-white" />
+                <span className="truncate whitespace-nowrap">{mods.apiDocs.label}</span>
+              </button>
+            )}
+
+            {mods.landingLink.enabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  onBackToLanding();
+                  onCloseMobile();
+                }}
+                className="group flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-sky-300 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <ArrowLeft className="h-[18px] w-[18px] shrink-0" />
+                <span className="truncate whitespace-nowrap">{mods.landingLink.label}</span>
+              </button>
+            )}
+          </div>
         </nav>
       </div>
 
@@ -327,7 +415,7 @@ export function Sidebar({
                 onSelectTab('subscription');
                 onCloseMobile();
               }}
-              className="mt-3 w-full rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500 whitespace-nowrap"
+              className="mt-3 w-full whitespace-nowrap rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
             >
               {dashboardConfig.promoButtonText}
             </button>

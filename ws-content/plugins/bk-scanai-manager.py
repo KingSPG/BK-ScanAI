@@ -92,12 +92,17 @@ def get_bk_settings() -> dict[str, Any]:
 
 
 def _get_backend_port() -> int:
+    env_port = os.environ.get("BK_SCANAI_PORT", "").strip()
+    if env_port.isdigit():
+        return int(env_port)
     proj_cfg = get_option("ws_public_html_projects_config", {})
     if isinstance(proj_cfg, dict) and isinstance(proj_cfg.get("bk-scanai"), dict):
-        p = int(proj_cfg["bk-scanai"].get("proxy_port", 3101) or 3101)
-        if 3100 <= p <= 3999:
-            return p
-    return 3101
+        raw_p = proj_cfg["bk-scanai"].get("proxy_port")
+        if str(raw_p or "").isdigit():
+            p = int(raw_p)
+            if 3000 <= p <= 3999 and p != 3101:
+                return p
+    return 3000
 
 
 def _get_bridge_secret() -> str:
@@ -214,21 +219,21 @@ CONSOLE_HTML_TEMPLATE = """
   .bk-bar-fill { width:100%; border-radius:4px 4px 0 0; background:#2563eb; min-height:4px; }
 </style>
 
-<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;">
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;padding:14px 18px;border-radius:12px;background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;border:1px solid rgba(148,163,184,0.2);">
   <div style="display:flex;align-items:center;gap:12px;">
-    <img src="/ws-admin/images/workshop-logo.svg" alt="BK ScanAI Workshop" style="width:32px;height:32px;object-fit:contain;" />
+    <img src="/ws-admin/images/workshop-logo.svg" alt="BK ScanAI" style="width:32px;height:32px;object-fit:contain;" />
     <div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span style="font-size:15.5px;font-weight:800;letter-spacing:-0.01em;">BK ScanAI — Centralized Platform Administration</span>
-        <span id="bk-active-sec-pill" style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#2563eb;color:#fff;">__ACTIVE_SECTION_LABEL__</span>
+        <span style="font-size:15.5px;font-weight:800;letter-spacing:-0.01em;">BK ScanAI Control Center</span>
+        <span id="bk-active-sec-pill" style="display:inline-block;padding:2px 9px;border-radius:6px;font-size:11px;font-weight:700;background:rgba(37,99,235,0.85);color:#fff;">__ACTIVE_SECTION_LABEL__</span>
       </div>
-      <div style="font-size:11.5px;color:#cbd5e1;">Workshop Control Plane · Cloud SQL PostgreSQL + AES-256-GCM Secret Vault · Node Backend: __BACKEND_STATUS__</div>
+      <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">Platform &amp; BK Data Entry Control Plane · Backend Status: __BACKEND_STATUS__</div>
     </div>
   </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    <a href="/ws-admin/public-html?dir=bk-scanai" class="bk-btn bk-btn-sm">Public HTML Files</a>
-    <a href="/ws-admin/public-html?tab=runtime&project=bk-scanai" class="bk-btn bk-btn-sm">Runtime Status</a>
-    <a href="/" class="bk-btn bk-btn-primary bk-btn-sm">Open Public Site ↗</a>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <a href="/ws-admin/plugin-page?slug=bk-scanai-data-entry&section=data-entry-admin" class="bk-btn bk-btn-sm" style="background:rgba(255,255,255,0.12);border-color:rgba(255,255,255,0.24);color:#fff;">BK Data Entry</a>
+    <a href="/ws-admin/public-html?dir=bk-scanai" class="bk-btn bk-btn-sm" style="background:rgba(255,255,255,0.12);border-color:rgba(255,255,255,0.24);color:#fff;">Project Files</a>
+    <a href="/" class="bk-btn bk-btn-primary bk-btn-sm">Open BK ScanAI App ↗</a>
   </div>
 </div>
 
@@ -281,6 +286,8 @@ CONSOLE_HTML_TEMPLATE = """
     userRoleFilter: 'all',
     auditCategory: 'all',
     auditSearch: '',
+    dataEntrySettings: null,
+    dataEntryAnalytics: null,
   };
 
   const $stage = document.getElementById('bk-stage');
@@ -356,6 +363,14 @@ CONSOLE_HTML_TEMPLATE = """
       const [rRes, hRes] = await Promise.all([api('GET', 'reports'), api('GET', 'system/health')]);
       state.reports = rRes;
       state.sysHealth = hRes;
+    }
+    if (sec === 'data-entry-admin') {
+      const [deSet, deAn] = await Promise.all([
+        api('GET', 'data-entry/settings'),
+        api('GET', 'data-entry/analytics').catch(() => ({ analytics: null })),
+      ]);
+      state.dataEntrySettings = deSet.settings || {};
+      state.dataEntryAnalytics = deAn.analytics || null;
     }
   }
 
@@ -2249,29 +2264,30 @@ CONSOLE_HTML_TEMPLATE = """
         e.preventDefault();
         const fd = new FormData(f);
         try {
-          const res = await fetch('/api/admin/data-entry/settings', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              enabled: fd.get('enabled') === 'on',
-              serviceName: String(fd.get('serviceName') || 'BK Data Entry Operator'),
-              confidenceThresholds: {
-                high: Number(fd.get('confHigh') || 0.90),
-                medium: Number(fd.get('confMed') || 0.70),
-                reviewRequired: Number(fd.get('confReview') || 0.65),
-              },
-              enabledExportFormats: {
-                txt: fd.get('fmt_txt') === 'on',
-                json: fd.get('fmt_json') === 'on',
-                docx: fd.get('fmt_docx') === 'on',
-                xlsx: fd.get('fmt_xlsx') === 'on',
-                pdf: fd.get('fmt_pdf') === 'on',
-                zip: fd.get('fmt_zip') === 'on',
-              },
-            }),
+          const cur = state.dataEntrySettings || {};
+          const res = await api('PUT', 'data-entry/settings', {
+            enabled: fd.get('enabled') === 'on',
+            serviceName: String(fd.get('serviceName') || 'BK Data Entry'),
+            primaryEngine: String(fd.get('primaryEngine') || cur.primaryEngine || 'gemini-2.5-flash-vision'),
+            defaultLanguage: String(fd.get('defaultLanguage') || cur.defaultLanguage || 'auto'),
+            defaultQualityMode: String(fd.get('defaultQualityMode') || cur.defaultQualityMode || 'balanced'),
+            confidenceThresholds: {
+              high: Number(fd.get('confHigh') || 0.90),
+              medium: Number(fd.get('confMed') || 0.70),
+              reviewRequired: Number(fd.get('confReview') || 0.65),
+            },
+            enabledExportFormats: {
+              txt: fd.get('fmt_txt') === 'on',
+              json: fd.get('fmt_json') === 'on',
+              docx: fd.get('fmt_docx') === 'on',
+              xlsx: fd.get('fmt_xlsx') === 'on',
+              pdf: fd.get('fmt_pdf') === 'on',
+              zip: fd.get('fmt_zip') === 'on',
+            },
           });
-          if (!res.ok) throw new Error('Failed to save data entry settings');
-          showToast('BK Data Entry Operator admin settings saved & synchronized.', false);
+          state.dataEntrySettings = res.settings || state.dataEntrySettings;
+          showToast('BK Data Entry configuration saved & synchronized.', false);
+          renderSection();
         } catch (err) {
           showToast(err.message, true);
         }
@@ -2280,56 +2296,89 @@ CONSOLE_HTML_TEMPLATE = """
   }
 
   function renderDataEntryAdmin() {
+    const cfg = state.dataEntrySettings || {};
+    const an = state.dataEntryAnalytics || {};
+    const thr = cfg.confidenceThresholds || { high: 0.90, medium: 0.70, reviewRequired: 0.65 };
+    const fmts = cfg.enabledExportFormats || { txt: true, json: true, docx: true, xlsx: true, pdf: true, zip: true };
+    const eng = cfg.primaryEngine || 'gemini-2.5-flash-vision';
+    const lang = cfg.defaultLanguage || 'auto';
+    const qmode = cfg.defaultQualityMode || 'balanced';
     return `
-      <div class="bk-card">
-        <h2>23. BK Data Entry Operator Management Console</h2>
-        <p class="sub">Centralized administration for intelligent document transcription, OCR engines, image enhancement pipelines, and multi-format export rules.</p>
-        <form id="bk-de-admin-form" class="space-y-4 mt-4">
-          <div class="bk-switch-row">
-            <span>Enable BK Data Entry Operator Service</span>
-            <input type="checkbox" name="enabled" checked style="width:18px;height:18px;" />
+      <div class="bk-adm-main">
+        <div class="bk-card">
+          <h2>23. BK Data Entry Management Console</h2>
+          <p class="sub">Centralized administration for intelligent document transcription, OCR engines, image enhancement pipelines, and multi-format exports.</p>
+          <div class="bk-kpi-grid" style="margin-bottom:16px;">
+            <div class="bk-kpi"><div class="bk-kpi-lbl">Total Jobs</div><div class="bk-kpi-val">${an.totalJobs ?? 0}</div></div>
+            <div class="bk-kpi"><div class="bk-kpi-lbl">Processed Docs</div><div class="bk-kpi-val">${an.totalDocuments ?? 0}</div></div>
+            <div class="bk-kpi"><div class="bk-kpi-lbl">Avg Confidence</div><div class="bk-kpi-val">${an.avgConfidence ? Math.round(an.avgConfidence * 100) + '%' : '—'}</div></div>
+            <div class="bk-kpi"><div class="bk-kpi-lbl">Needs Review</div><div class="bk-kpi-val">${an.reviewPendingCount ?? 0}</div></div>
           </div>
-          <div class="bk-grid-2">
-            <div class="bk-field">
-              <label>Service Display Name</label>
-              <input type="text" name="serviceName" class="bk-input" value="BK Data Entry Operator" />
+          <form id="bk-de-admin-form">
+            <div class="bk-switch-row" style="margin-bottom:12px;">
+              <span>Enable BK Data Entry Service</span>
+              <input type="checkbox" name="enabled" ${cfg.enabled !== false ? 'checked' : ''} style="width:18px;height:18px;" />
             </div>
-            <div class="bk-field">
-              <label>Default OCR Engine</label>
-              <select name="primaryEngine" class="bk-select">
-                <option value="gemini-2.5-flash-vision">Gemini 2.5 Flash Vision Multimodal</option>
-                <option value="paddleocr-local">PaddleOCR Local Engine</option>
-                <option value="tesseract-ocr">Tesseract OCR Engine</option>
-              </select>
+            <div class="bk-grid-2">
+              <div class="bk-field">
+                <label>Service Display Name</label>
+                <input type="text" name="serviceName" class="bk-input" value="${esc(cfg.serviceName || 'BK Data Entry')}" />
+              </div>
+              <div class="bk-field">
+                <label>Default OCR Engine</label>
+                <select name="primaryEngine" class="bk-select">
+                  <option value="gemini-2.5-flash-vision" ${eng==='gemini-2.5-flash-vision'?'selected':''}>Gemini 2.5 Flash Vision Multimodal</option>
+                  <option value="paddleocr-local" ${eng==='paddleocr-local'?'selected':''}>PaddleOCR Local Engine</option>
+                  <option value="tesseract-ocr" ${eng==='tesseract-ocr'?'selected':''}>Tesseract OCR Engine</option>
+                </select>
+              </div>
+              <div class="bk-field">
+                <label>Default Language Detection</label>
+                <select name="defaultLanguage" class="bk-select">
+                  <option value="auto" ${lang==='auto'?'selected':''}>Auto-Detect Multilingual</option>
+                  <option value="bn" ${lang==='bn'?'selected':''}>Bengali (বাংলা)</option>
+                  <option value="en" ${lang==='en'?'selected':''}>English</option>
+                  <option value="ar" ${lang==='ar'?'selected':''}>Arabic (العربية)</option>
+                  <option value="hi" ${lang==='hi'?'selected':''}>Hindi (हिन्दी)</option>
+                </select>
+              </div>
+              <div class="bk-field">
+                <label>Default Quality Mode</label>
+                <select name="defaultQualityMode" class="bk-select">
+                  <option value="fast" ${qmode==='fast'?'selected':''}>Fast Draft</option>
+                  <option value="balanced" ${qmode==='balanced'?'selected':''}>Balanced Production</option>
+                  <option value="ultra" ${qmode==='ultra'?'selected':''}>Ultra Archival Recovery</option>
+                </select>
+              </div>
             </div>
-          </div>
-          <div class="bk-grid-3">
-            <div class="bk-field">
-              <label>Confidence Threshold (High)</label>
-              <input type="number" step="0.01" name="confHigh" class="bk-input" value="0.90" />
+            <div class="bk-grid-3" style="margin-top:12px;">
+              <div class="bk-field">
+                <label>Confidence Threshold (High)</label>
+                <input type="number" step="0.01" min="0" max="1" name="confHigh" class="bk-input" value="${Number(thr.high ?? 0.90)}" />
+              </div>
+              <div class="bk-field">
+                <label>Confidence Threshold (Medium)</label>
+                <input type="number" step="0.01" min="0" max="1" name="confMed" class="bk-input" value="${Number(thr.medium ?? 0.70)}" />
+              </div>
+              <div class="bk-field">
+                <label>Review Required Threshold</label>
+                <input type="number" step="0.01" min="0" max="1" name="confReview" class="bk-input" value="${Number(thr.reviewRequired ?? 0.65)}" />
+              </div>
             </div>
-            <div class="bk-field">
-              <label>Confidence Threshold (Medium)</label>
-              <input type="number" step="0.01" name="confMed" class="bk-input" value="0.70" />
+            <h3>Enabled Export Formats</h3>
+            <div class="bk-grid-3">
+              <label class="bk-switch-row"><span>TXT Clean Export</span><input type="checkbox" name="fmt_txt" ${fmts.txt !== false ? 'checked' : ''} /></label>
+              <label class="bk-switch-row"><span>JSON Structure</span><input type="checkbox" name="fmt_json" ${fmts.json !== false ? 'checked' : ''} /></label>
+              <label class="bk-switch-row"><span>Editable MS Word (.docx)</span><input type="checkbox" name="fmt_docx" ${fmts.docx !== false ? 'checked' : ''} /></label>
+              <label class="bk-switch-row"><span>Excel Tables (.xlsx)</span><input type="checkbox" name="fmt_xlsx" ${fmts.xlsx !== false ? 'checked' : ''} /></label>
+              <label class="bk-switch-row"><span>Searchable PDF</span><input type="checkbox" name="fmt_pdf" ${fmts.pdf !== false ? 'checked' : ''} /></label>
+              <label class="bk-switch-row"><span>ZIP Bundle</span><input type="checkbox" name="fmt_zip" ${fmts.zip !== false ? 'checked' : ''} /></label>
             </div>
-            <div class="bk-field">
-              <label>Review Required Threshold</label>
-              <input type="number" step="0.01" name="confReview" class="bk-input" value="0.65" />
+            <div style="margin-top:16px;">
+              <button type="submit" class="bk-btn bk-btn-primary">Save Data Entry Settings</button>
             </div>
-          </div>
-          <h3 style="margin-top:16px;">Enabled Export Formats</h3>
-          <div class="bk-grid-3">
-            <label class="bk-switch-row"><span>TXT Clean Export</span><input type="checkbox" name="fmt_txt" checked /></label>
-            <label class="bk-switch-row"><span>JSON Structure</span><input type="checkbox" name="fmt_json" checked /></label>
-            <label class="bk-switch-row"><span>Editable MS Word (.docx)</span><input type="checkbox" name="fmt_docx" checked /></label>
-            <label class="bk-switch-row"><span>Excel Tables (.xlsx)</span><input type="checkbox" name="fmt_xlsx" checked /></label>
-            <label class="bk-switch-row"><span>Searchable PDF</span><input type="checkbox" name="fmt_pdf" checked /></label>
-            <label class="bk-switch-row"><span>ZIP Bundle</span><input type="checkbox" name="fmt_zip" checked /></label>
-          </div>
-          <div style="margin-top:16px;">
-            <button type="submit" class="bk-btn bk-btn-primary">Save Data Entry Settings</button>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     `;
   }
