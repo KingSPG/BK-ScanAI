@@ -1,0 +1,6 @@
+{
+  "name": "DocIntel — AI Document Intelligence",
+  "description": "Automated financial document processing, multimodal OCR, structured invoice extraction, validation, PDF-to-PDF and PDF-to-Excel cross-verification, and hybrid semantic search.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

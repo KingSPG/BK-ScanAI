@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Bell, Globe, LogOut, Menu, Moon, Search, Sun, XCircle } from 'lucide-react';
+import type { DocumentRecord } from '../types.ts';
+
+interface TopBarProps {
+  searchQuery: string;
+  onSearchChange: (value: string) => void;
+  onSearchSubmit: (value: string) => void;
+  alertDocuments: DocumentRecord[];
+  onInspectDocument: (doc: DocumentRecord) => void;
+  darkMode: boolean;
+  onToggleDarkMode: () => void;
+  lang: 'en' | 'bn';
+  onToggleLang: () => void;
+  onOpenMobileMenu: () => void;
+  userName?: string | null;
+  userPhotoUrl?: string | null;
+  onSignOut?: () => void;
+}
+
+export function TopBar({
+  searchQuery,
+  onSearchChange,
+  onSearchSubmit,
+  alertDocuments,
+  onInspectDocument,
+  darkMode,
+  onToggleDarkMode,
+  lang,
+  onToggleLang,
+  onOpenMobileMenu,
+  userName,
+  userPhotoUrl,
+  onSignOut,
+}: TopBarProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    const onClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setAlertsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, []);
+
+  return (
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95 sm:px-6">
+      <div className="flex flex-1 items-center gap-3">
+        <button
+          type="button"
+          onClick={onOpenMobileMenu}
+          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
+          aria-label="Open navigation menu"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+
+        {/* Global Command Search */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSearchSubmit(searchQuery);
+          }}
+          className="relative w-full max-w-xl"
+        >
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder={
+              lang === 'bn'
+                ? 'ইনভয়েস, সাপ্লায়ার বা ডকুমেন্ট খুঁজুন...'
+                : 'Search invoices, suppliers, or document content...'
+            }
+            aria-label="Search invoices, suppliers, or document content"
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2 pl-10 pr-20 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
+          />
+          <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-400 dark:border-slate-700 dark:bg-slate-900 sm:inline-block">
+            Ctrl + K
+          </kbd>
+        </form>
+      </div>
+
+      {/* Right Actions */}
+      <div className="flex items-center gap-2 shrink-0">
+        {/* Notifications / Validation Alerts */}
+        <div className="relative" ref={dropdownRef}>
+          <button
+            type="button"
+            onClick={() => setAlertsOpen((v) => !v)}
+            className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50/70 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            aria-label="Validation and processing alerts"
+          >
+            <Bell className="h-[18px] w-[18px]" />
+            {alertDocuments.length > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold tabular-nums text-white">
+                {alertDocuments.length}
+              </span>
+            )}
+          </button>
+
+          {alertsOpen && (
+            <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center justify-between border-b border-slate-100 px-2.5 py-2 dark:border-slate-800">
+                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  Attention Required
+                </span>
+                <span className="text-[11px] text-slate-500 tabular-nums">
+                  {alertDocuments.length} item(s)
+                </span>
+              </div>
+              <div className="max-h-72 overflow-y-auto py-1">
+                {alertDocuments.length === 0 ? (
+                  <div className="px-3 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                    All processed documents passed validation checks.
+                  </div>
+                ) : (
+                  alertDocuments.map((doc) => (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => {
+                        setAlertsOpen(false);
+                        onInspectDocument(doc);
+                      }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                    >
+                      {doc.status === 'failed' ? (
+                        <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                      ) : (
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-medium text-slate-900 dark:text-slate-100">
+                          {doc.filename}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          {doc.status === 'failed'
+                            ? doc.errorMessage || 'Processing failed'
+                            : `${doc.validationErrors.length} validation flag(s)`}
+                        </div>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Language Toggle */}
+        <button
+          type="button"
+          onClick={onToggleLang}
+          className="hidden h-10 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:inline-flex whitespace-nowrap"
+          aria-label="Toggle language"
+        >
+          <Globe className="h-4 w-4" />
+          <span>{lang.toUpperCase()}</span>
+        </button>
+
+        {/* Light / Dark Mode Switch */}
+        <button
+          type="button"
+          onClick={onToggleDarkMode}
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50/70 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {darkMode ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+        </button>
+
+        {/* User Avatar */}
+        <div className="flex items-center gap-2 pl-1">
+          {!avatarError ? (
+            <img
+              src={userPhotoUrl || '/src/assets/images/avatar_admin_user_1796669024348.jpg'}
+              alt={userName || 'Account'}
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarError(true)}
+              className="h-9 w-9 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+            />
+          ) : (
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+              {(userName || 'BK').slice(0, 2).toUpperCase()}
+            </div>
+          )}
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="hidden h-9 w-9 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50/70 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 sm:inline-flex"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}

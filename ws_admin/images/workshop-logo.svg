@@ -1,0 +1,30 @@
+<svg width="64" height="64" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="aiPrismCyan" x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00F0FF"/>
+      <stop offset="60%" stop-color="#00A3FF"/>
+      <stop offset="100%" stop-color="#0066FF"/>
+    </linearGradient>
+    <linearGradient id="aiPrismBlue" x1="44" y1="44" x2="0" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0052CC"/>
+      <stop offset="50%" stop-color="#0066FF"/>
+      <stop offset="100%" stop-color="#00A3FF"/>
+    </linearGradient>
+    <linearGradient id="scanBeamGrad" x1="0" y1="22" x2="44" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00F0FF" stop-opacity="0.1"/>
+      <stop offset="50%" stop-color="#00F0FF" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#00F0FF" stop-opacity="0.1"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="40" height="40" rx="12" fill="#06163F" stroke="url(#aiPrismCyan)" stroke-width="1.5" stroke-opacity="0.7"/>
+  <path d="M9 15V10H14" stroke="#00E5FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+  <path d="M35 15V10H30" stroke="#00E5FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+  <path d="M9 29V34H14" stroke="#0066FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+  <path d="M35 29V34H30" stroke="#0066FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+  <path d="M14 14H26C28.2 14 30 15.8 30 18V30C30 32.2 28.2 34 26 34H14C11.8 34 10 32.2 10 30V18C10 15.8 11.8 14 14 14Z" fill="url(#aiPrismBlue)" fill-opacity="0.25"/>
+  <path d="M13 15L22 8L31 15L22 22L13 15Z" fill="url(#aiPrismCyan)" fill-opacity="0.9"/>
+  <path d="M13 17L22 24V36L13 29V17Z" fill="url(#aiPrismBlue)" fill-opacity="0.95"/>
+  <path d="M31 17L22 24V36L31 29V17Z" fill="url(#aiPrismCyan)" fill-opacity="0.75"/>
+  <line x1="6" y1="22" x2="38" y2="22" stroke="url(#scanBeamGrad)" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="22" cy="22" r="2.5" fill="#FFFFFF"/>
+</svg>
