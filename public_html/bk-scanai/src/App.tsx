@@ -80,10 +80,7 @@ function mergeModules(
     data_entry: {
       ...base.data_entry,
       ...(incomingMods?.data_entry ?? {}),
-      label:
-        incomingMods?.data_entry?.label === 'BK Data Entry Operator'
-          ? 'BK Data Entry'
-          : incomingMods?.data_entry?.label || base.data_entry.label,
+      label: incomingMods?.data_entry?.label || base.data_entry.label,
     },
     data_entry_admin: { ...(base.data_entry_admin ?? { enabled: true, label: 'Data Entry Admin' }), ...(incomingMods?.data_entry_admin ?? {}) },
     documents: { ...base.documents, ...(incomingMods?.documents ?? {}) },

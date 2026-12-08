@@ -231,10 +231,10 @@ export function OcrEngineComparisonArena({
             <span>Direct Engine Capability Showdown</span>
           </div>
           <h3 className="mt-2 font-display text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl [text-wrap:balance]">
-            Why BK Data Entry Operator Outperforms Traditional OCR
+            Why DataEntry Operator Outperforms Traditional OCR
           </h3>
           <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Traditional OCR relies on rigid single-pass binarization that fails on blurred scans, destroys table borders, and hallucinates false numbers. BK Data Entry combines adaptive computer vision with dual-engine consensus and zero-hallucination verification.
+            Traditional OCR relies on rigid single-pass binarization that fails on blurred scans, destroys table borders, and hallucinates false numbers. DataEntry Operator combines adaptive computer vision with dual-engine consensus and zero-hallucination verification.
           </p>
         </div>
 
@@ -366,7 +366,7 @@ export function OcrEngineComparisonArena({
             <div className="flex items-center justify-between border-b border-blue-200/80 pb-3 dark:border-blue-800/80">
               <div className="flex items-center gap-2 text-xs font-bold text-[#0066FF] dark:text-sky-400">
                 <CheckCircle2 className="h-4 w-4 text-[#0066FF] dark:text-sky-400" />
-                <span>BK Data Entry Operator (Our Engine)</span>
+                <span>DataEntry Operator (Our Engine)</span>
               </div>
               <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                 Fidelity: {scenario.bkAccuracy}%
@@ -446,7 +446,7 @@ export function OcrEngineComparisonArena({
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-[#0066FF]" />
-              <span>BK Data Entry Operator</span>
+              <span>DataEntry Operator</span>
             </span>
           </div>
         </div>

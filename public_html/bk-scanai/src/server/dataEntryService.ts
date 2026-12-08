@@ -77,10 +77,7 @@ export function mergeDataEntrySettings(
   return {
     ...base,
     ...patch,
-    serviceName:
-      patch.serviceName === 'BK Data Entry Operator'
-        ? 'BK Data Entry'
-        : patch.serviceName || base.serviceName,
+    serviceName: patch.serviceName || base.serviceName,
     confidenceThresholds: {
       ...base.confidenceThresholds,
       ...(patch.confidenceThresholds || {}),

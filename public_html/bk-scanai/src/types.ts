@@ -896,7 +896,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
       },
       data_entry: {
         enabled: true,
-        label: 'BK Data Entry',
+        label: 'DataEntry Operator',
         description: 'AI document transcription, data entry & exact format reconstruction',
         icon: 'Keyboard',
         order: 3,
@@ -1599,7 +1599,7 @@ export interface DataEntrySettings {
 export const DEFAULT_DATA_ENTRY_SETTINGS: DataEntrySettings = {
   enabled: true,
   maintenanceMode: false,
-  serviceName: 'BK Data Entry',
+  serviceName: 'DataEntry Operator',
   description: 'AI-Powered Intelligent Document Transcription, Data Entry & Exact Format Reconstruction System',
   defaultLanguage: 'auto',
   defaultQualityMode: 'high_accuracy',

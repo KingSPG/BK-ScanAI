@@ -313,7 +313,7 @@ export function DataEntryWorkspaceView({ userProfile }: DataEntryWorkspaceViewPr
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Upload processing failed');
 
-      setSuccessMsg(`Processed ${files.length} document(s) via BK Data Entry (${toolMode}).`);
+      setSuccessMsg(`Processed ${files.length} document(s) via DataEntry Operator (${toolMode}).`);
       await loadJobs();
       if (data.job) {
         setSelectedJob(data.job);
@@ -544,7 +544,7 @@ export function DataEntryWorkspaceView({ userProfile }: DataEntryWorkspaceViewPr
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save settings');
       if (data.settings) setSettings(data.settings);
-      setSuccessMsg('BK Data Entry preferences saved.');
+      setSuccessMsg('DataEntry Operator preferences saved.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save preferences');
     } finally {
@@ -594,7 +594,7 @@ export function DataEntryWorkspaceView({ userProfile }: DataEntryWorkspaceViewPr
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg font-extrabold tracking-tight">{settings.serviceName || 'BK Data Entry'}</h1>
+                <h1 className="text-lg font-extrabold tracking-tight">{settings.serviceName || 'DataEntry Operator'}</h1>
                 <span className="rounded-full bg-blue-500/20 px-2.5 py-0.5 text-[11px] font-bold text-blue-200 ring-1 ring-blue-400/30">
                   {userPlan.toUpperCase()} · {settings.defaultQualityMode.replace('_', ' ').toUpperCase()}
                 </span>
@@ -879,7 +879,7 @@ export function DataEntryWorkspaceView({ userProfile }: DataEntryWorkspaceViewPr
       {/* SubView: Help & Documentation */}
       {subView === 'help' && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-4 text-xs text-slate-600 dark:text-slate-300">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">BK Data Entry — Quick Guide</h2>
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">DataEntry Operator — Quick Guide</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-1.5">
               <div className="font-bold text-slate-900 dark:text-white">Supported Input Formats</div>

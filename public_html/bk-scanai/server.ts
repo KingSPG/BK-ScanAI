@@ -2670,10 +2670,12 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
   return app;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
+if (true) {
   createAppServer().then((app) => {
     app.listen(PORT, '0.0.0.0', () => {
       console.log(`DocIntel server running at http://localhost:${PORT}`);
     });
+  }).catch((err) => {
+    console.error('Failed to start server:', err);
   });
 }
