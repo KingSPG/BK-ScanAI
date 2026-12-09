@@ -1,17 +1,37 @@
 import { useEffect, useState } from 'react';
 import { Eye, Filter, Loader2, Search as SearchIcon, Sparkles } from 'lucide-react';
-import type { DocumentRecord, SearchResultItem } from '../types.ts';
+import {
+  DEFAULT_PLATFORM_CONFIG,
+  type DocumentRecord,
+  type SearchConfigPolicy,
+  type SearchResultItem,
+} from '../types.ts';
 import { apiFetch } from '../lib/apiClient.ts';
 import { StatusLabel } from './DashboardView.tsx';
 
 interface SearchViewProps {
   initialQuery: string;
   onInspectDocument: (doc: DocumentRecord) => void;
+  searchConfig?: SearchConfigPolicy;
 }
 
-export function SearchView({ initialQuery, onInspectDocument }: SearchViewProps) {
+export function SearchView({
+  initialQuery,
+  onInspectDocument,
+  searchConfig = DEFAULT_PLATFORM_CONFIG.searchConfig,
+}: SearchViewProps) {
+  const enabledModes = (['hybrid', 'semantic', 'keyword'] as const).filter((m) => {
+    if (m === 'keyword') return searchConfig.keywordEnabled;
+    if (m === 'semantic') return searchConfig.semanticEnabled;
+    return searchConfig.keywordEnabled || searchConfig.semanticEnabled;
+  });
+
+  const preferredDefault = enabledModes.includes(searchConfig.defaultMode)
+    ? searchConfig.defaultMode
+    : (enabledModes[0] ?? 'hybrid');
+
   const [query, setQuery] = useState(initialQuery);
-  const [mode, setMode] = useState<'hybrid' | 'semantic' | 'keyword'>('hybrid');
+  const [mode, setMode] = useState<'hybrid' | 'semantic' | 'keyword'>(preferredDefault);
   const [fileType, setFileType] = useState('all');
   const [status, setStatus] = useState('all');
   const [currency, setCurrency] = useState('all');
@@ -24,6 +44,13 @@ export function SearchView({ initialQuery, onInspectDocument }: SearchViewProps)
     setQuery(initialQuery);
   }, [initialQuery]);
 
+  useEffect(() => {
+    if (!enabledModes.includes(mode)) {
+      setMode(preferredDefault);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchConfig.defaultMode, searchConfig.keywordEnabled, searchConfig.semanticEnabled]);
+
   const executeSearch = async () => {
     setLoading(true);
     try {
@@ -31,10 +58,10 @@ export function SearchView({ initialQuery, onInspectDocument }: SearchViewProps)
       if (query.trim()) params.set('q', query.trim());
       params.set('mode', mode);
       if (fileType !== 'all') params.set('fileType', fileType);
-      if (status !== 'all') params.set('status', status);
-      if (currency !== 'all') params.set('currency', currency);
-      if (minAmount !== '') params.set('minAmount', minAmount);
-      if (maxAmount !== '') params.set('maxAmount', maxAmount);
+      if (searchConfig.filters.status && status !== 'all') params.set('status', status);
+      if (searchConfig.filters.currency && currency !== 'all') params.set('currency', currency);
+      if (searchConfig.filters.amountRange && minAmount !== '') params.set('minAmount', minAmount);
+      if (searchConfig.filters.amountRange && maxAmount !== '') params.set('maxAmount', maxAmount);
 
       const res = await apiFetch(`/api/documents/search?${params.toString()}`);
       const data = await res.json();
@@ -52,6 +79,8 @@ export function SearchView({ initialQuery, onInspectDocument }: SearchViewProps)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, mode, fileType, status, currency, minAmount, maxAmount]);
 
+  const filtersCfg = searchConfig.filters;
+
   return (
     <div className="space-y-6">
       <div>
@@ -59,7 +88,7 @@ export function SearchView({ initialQuery, onInspectDocument }: SearchViewProps)
           Document Search & Semantic Retrieval
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Combine exact keyword filtering with Gemini vector embeddings across invoice numbers,
+          Combine exact keyword filtering with vector embeddings across invoice numbers,
           suppliers, line items, and OCR transcripts.
         </p>
       </div>
@@ -79,7 +108,7 @@ export function SearchView({ initialQuery, onInspectDocument }: SearchViewProps)
           </div>
 
           <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800 shrink-0">
-            {(['hybrid', 'semantic', 'keyword'] as const).map((m) => (
+            {enabledModes.map((m) => (
               <button
                 key={m}
                 type="button"
@@ -119,55 +148,63 @@ export function SearchView({ initialQuery, onInspectDocument }: SearchViewProps)
             </select>
           </div>
 
-          <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-500">Status</label>
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            >
-              <option value="all">All Statuses</option>
-              <option value="completed">Completed</option>
-              <option value="needs_review">Needs Review</option>
-              <option value="failed">Failed</option>
-            </select>
-          </div>
+          {filtersCfg.status && (
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-500">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                <option value="all">All Statuses</option>
+                <option value="completed">Completed</option>
+                <option value="needs_review">Needs Review</option>
+                <option value="failed">Failed</option>
+              </select>
+            </div>
+          )}
 
-          <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-500">Currency</label>
-            <select
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            >
-              <option value="all">Any Currency</option>
-              <option value="USD">USD</option>
-              <option value="EUR">EUR</option>
-              <option value="GBP">GBP</option>
-            </select>
-          </div>
+          {filtersCfg.currency && (
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-500">Currency</label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                <option value="all">Any Currency</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+              </select>
+            </div>
+          )}
 
-          <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-500">Min Total</label>
-            <input
-              type="number"
-              value={minAmount}
-              onChange={(e) => setMinAmount(e.target.value)}
-              placeholder="0.00"
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-          </div>
+          {filtersCfg.amountRange && (
+            <>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-500">Min Total</label>
+                <input
+                  type="number"
+                  value={minAmount}
+                  onChange={(e) => setMinAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
 
-          <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-500">Max Total</label>
-            <input
-              type="number"
-              value={maxAmount}
-              onChange={(e) => setMaxAmount(e.target.value)}
-              placeholder="50000.00"
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-          </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-500">Max Total</label>
+                <input
+                  type="number"
+                  value={maxAmount}
+                  onChange={(e) => setMaxAmount(e.target.value)}
+                  placeholder="50000.00"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
 

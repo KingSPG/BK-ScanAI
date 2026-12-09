@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   CheckSquare,
   Code2,
+  Coins,
+  CreditCard,
   Download,
   Eye,
   FileSpreadsheet,
@@ -18,7 +20,13 @@ import {
   UploadCloud,
   XCircle,
 } from 'lucide-react';
-import type { DashboardMetrics, DocumentRecord } from '../types.ts';
+import {
+  DEFAULT_PLATFORM_CONFIG,
+  type DashboardCustomization,
+  type DashboardMetrics,
+  type DocumentRecord,
+  type UserProfileRecord,
+} from '../types.ts';
 import type { NavTab } from './Sidebar.tsx';
 
 interface DashboardViewProps {
@@ -30,6 +38,8 @@ interface DashboardViewProps {
   onInspectDocument: (doc: DocumentRecord) => void;
   uploading: boolean;
   lang: 'en' | 'bn';
+  dashboardConfig?: DashboardCustomization;
+  userProfile?: UserProfileRecord | null;
 }
 
 function SparklineSvg({ color, points }: { color: string; points: number[] }) {
@@ -125,12 +135,20 @@ export function DashboardView({
   onInspectDocument,
   uploading,
   lang,
+  dashboardConfig = DEFAULT_PLATFORM_CONFIG.dashboard,
+  userProfile,
 }: DashboardViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [timeframe, setTimeframe] = useState<'7D' | '30D' | '90D' | '1Y'>('30D');
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [heroImgError, setHeroImgError] = useState(false);
   const [shieldImgError, setShieldImgError] = useState(false);
+  const wCfg = dashboardConfig.widgets;
+  const acceptExt = (
+    dashboardConfig.uploadLimits?.allowedFormats ?? ['PDF', 'JPG', 'PNG', 'TIFF', 'XLSX', 'XLS', 'CSV']
+  )
+    .map((f) => (f === 'JPG' ? '.jpg,.jpeg' : f === 'TIFF' ? '.tif,.tiff' : `.${f.toLowerCase()}`))
+    .join(',');
 
   const totalDocs = metrics?.totalDocuments ?? documents.length;
   const completedCount = metrics?.completedCount ?? 0;
@@ -223,7 +241,7 @@ export function DashboardView({
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv"
+        accept={acceptExt}
         className="hidden"
         onChange={(e) => {
           if (e.target.files && e.target.files.length > 0) {
@@ -234,81 +252,95 @@ export function DashboardView({
       />
 
       {/* BK ScanAI Hero Banner */}
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#081942] via-[#133A8A] to-[#2563EB] p-6 text-white shadow-sm sm:p-7">
-        {!heroImgError && (
-          <img
-            src="/src/assets/images/landing_hero_scanai_1796670011358.jpg"
-            alt="BK ScanAI automated processing hub"
-            referrerPolicy="no-referrer"
-            decoding="async"
-            onError={() => setHeroImgError(true)}
-            className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-1/2 object-cover object-center opacity-80 lg:block"
-          />
-        )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#081942] via-[#0F2F76]/92 to-[#0F2F76]/40" />
+      {wCfg.showHeroBanner && (
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#081942] via-[#133A8A] to-[#2563EB] p-6 text-white shadow-sm sm:p-7">
+          {!heroImgError && (
+            <img
+              src="/src/assets/images/landing_hero_scanai_1796670011358.jpg"
+              alt="BK ScanAI automated processing hub"
+              referrerPolicy="no-referrer"
+              decoding="async"
+              onError={() => setHeroImgError(true)}
+              className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-1/2 object-cover object-center opacity-80 lg:block"
+            />
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#081942] via-[#0F2F76]/92 to-[#0F2F76]/40" />
 
-        <div className="relative z-10 grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>
-                {lang === 'bn' ? 'এআই-চালিত ডকুমেন্ট প্রসেসিং' : 'Powered by Gemini AI'}
-              </span>
-            </div>
-            <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl [text-wrap:balance]">
-              BK <span className="text-sky-300">ScanAI</span>
-            </h1>
-            <p className="mt-1 text-sm font-medium text-blue-100">
-              {lang === 'bn'
-                ? 'স্মার্ট ব্যবসার জন্য স্বয়ংক্রিয় ডকুমেন্ট প্রসেসিং · এক্সট্র্যাক্ট · ভ্যালিডেট · তুলনা · সার্চ'
-                : 'Intelligent Document Processing for a Smarter Business · Extract · Validate · Compare · Search'}
-            </p>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploading}
-                className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-400 disabled:opacity-60 whitespace-nowrap"
-              >
-                {uploading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <UploadCloud className="h-4 w-4" />
-                )}
-                <span>{uploading ? 'Uploading...' : 'Upload Documents'}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={onRunSampleBatch}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap"
-              >
+          <div className="relative z-10 grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-300">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Run Sample Batch</span>
-              </button>
+                <span>
+                  {lang === 'bn' ? 'এআই-চালিত ডকুমেন্ট প্রসেসিং' : dashboardConfig.welcomeBadge}
+                </span>
+              </div>
+              <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl [text-wrap:balance]">
+                {dashboardConfig.welcomeTitle}
+              </h1>
+              <p className="mt-1 text-sm font-medium text-blue-100">
+                {lang === 'bn'
+                  ? 'স্মার্ট ব্যবসার জন্য স্বয়ংক্রিয় ডকুমেন্ট প্রসেসিং · এক্সট্র্যাক্ট · ভ্যালিডেট · তুলনা · সার্চ'
+                  : dashboardConfig.welcomeSubtitle}
+              </p>
+              {dashboardConfig.helpGuideText && (
+                <p className="mt-2 max-w-2xl text-xs leading-relaxed text-sky-200/90">
+                  {dashboardConfig.helpGuideText}
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                {wCfg.showQuickUploadButton && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                    className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-400 disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {uploading ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <UploadCloud className="h-4 w-4" />
+                    )}
+                    <span>{uploading ? 'Uploading...' : 'Upload Documents'}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {wCfg.showSampleBatchButton && (
+                  <button
+                    type="button"
+                    onClick={onRunSampleBatch}
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 whitespace-nowrap"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Run Sample Batch</span>
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
 
-          <div className="grid grid-cols-2 gap-2.5 text-xs lg:col-span-5 lg:justify-items-end">
-            <div className="w-full max-w-[230px] space-y-2 rounded-xl border border-white/15 bg-[#08173D]/75 p-3.5 backdrop-blur-xs">
-              {[
-                'AI-Powered OCR',
-                'Smart Validation',
-                'Cross-Verification',
-                'Instant Semantic Search',
-              ].map((cap) => (
-                <div key={cap} className="flex items-center gap-2 font-medium text-slate-100">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                  <span>{cap}</span>
+            {wCfg.showCapabilityChecklist && (
+              <div className="grid grid-cols-2 gap-2.5 text-xs lg:col-span-5 lg:justify-items-end">
+                <div className="w-full max-w-[230px] space-y-2 rounded-xl border border-white/15 bg-[#08173D]/75 p-3.5 backdrop-blur-xs">
+                  {[
+                    'AI-Powered OCR',
+                    'Smart Validation',
+                    'Cross-Verification',
+                    'Instant Semantic Search',
+                  ].map((cap) => (
+                    <div key={cap} className="flex items-center gap-2 font-medium text-slate-100">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                      <span>{cap}</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 4-Column KPI Row */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {wCfg.showKpiCards && (
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -372,12 +404,88 @@ export function DashboardView({
           </div>
           <SparklineSvg color="#F59E0B" points={[4, 3, 5, 2, 2, Math.max(1, needsReviewCount)]} />
         </button>
-      </section>
+        </section>
+      )}
+
+      {/* Plan Quota & Credit Balance Strip */}
+      {wCfg.showCreditUsageWidget && userProfile && (
+        <section className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 sm:flex-row sm:items-center sm:px-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+              <Coins className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                  Workspace Credits &amp; Quota
+                </span>
+                <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold capitalize text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                  {userProfile.plan} Plan
+                </span>
+              </div>
+              <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  {userProfile.creditsBalance.toLocaleString()}
+                </span>{' '}
+                credits remaining · {userProfile.creditsUsed.toLocaleString()} used ·{' '}
+                {userProfile.monthlyDocLimit >= 100000
+                  ? 'Unlimited docs/mo'
+                  : `${userProfile.monthlyDocLimit.toLocaleString()} docs/mo quota`}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="w-44">
+              <div className="mb-1 flex justify-between text-[11px] font-medium text-slate-500 tabular-nums">
+                <span>Monthly Utilization</span>
+                <span>
+                  {Math.min(
+                    100,
+                    Math.round(
+                      (userProfile.creditsUsed /
+                        Math.max(1, userProfile.creditsBalance + userProfile.creditsUsed)) *
+                        100
+                    )
+                  )}
+                  %
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-blue-600 transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round(
+                        (userProfile.creditsUsed /
+                          Math.max(1, userProfile.creditsBalance + userProfile.creditsUsed)) *
+                          100
+                      )
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('subscription')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              <span>Manage Plan</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* 3-Column Middle Row: Processing Analytics + Document Types + Quick Actions */}
-      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Processing Analytics (5 cols) */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-5">
+      {(wCfg.showProcessingAnalyticsChart || wCfg.showDocumentTypesDonut || wCfg.showQuickActionsGrid) && (
+        <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+          {/* Processing Analytics (5 cols) */}
+          {wCfg.showProcessingAnalyticsChart && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
@@ -492,10 +600,12 @@ export function DashboardView({
               </div>
             )}
           </div>
-        </div>
+            </div>
+          )}
 
-        {/* Document Types Donut (4 cols) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-4">
+          {/* Document Types Donut (4 cols) */}
+          {wCfg.showDocumentTypesDonut && (
+            <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-4">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
               Document Types
@@ -559,10 +669,12 @@ export function DashboardView({
               ))}
             </div>
           </div>
-        </div>
+            </div>
+          )}
 
-        {/* Quick Actions Grid (3 cols) */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-3">
+          {/* Quick Actions Grid (3 cols) */}
+          {wCfg.showQuickActionsGrid && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-3">
           <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
             Quick Actions
           </h2>
@@ -619,13 +731,17 @@ export function DashboardView({
               );
             })}
           </div>
-        </div>
-      </section>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 3-Column Bottom Row: Recent Documents + Validation Summary + Enterprise Security */}
-      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Recent Documents (5 cols) */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-5">
+      {(wCfg.showRecentDocumentsTable || wCfg.showValidationSummaryGauge || wCfg.showSecurityCard) && (
+        <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+          {/* Recent Documents (5 cols) */}
+          {wCfg.showRecentDocumentsTable && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-5">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
               Recent Documents
@@ -651,7 +767,7 @@ export function DashboardView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {documents.slice(0, 5).map((doc) => (
+                {documents.slice(0, dashboardConfig.recentDocsLimit || 5).map((doc) => (
                   <tr key={doc.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-2.5 pr-3">
                       <button
@@ -693,10 +809,12 @@ export function DashboardView({
               </tbody>
             </table>
           </div>
-        </div>
+            </div>
+          )}
 
-        {/* Validation Summary (4 cols) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-4">
+          {/* Validation Summary (4 cols) */}
+          {wCfg.showValidationSummaryGauge && (
+            <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 xl:col-span-4">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
               Validation Summary
@@ -779,10 +897,12 @@ export function DashboardView({
                 : `${needsReviewCount + failedCount} record(s) queued for manual review.`}
             </span>
           </div>
-        </div>
+            </div>
+          )}
 
-        {/* Enterprise-Grade Security Card (3 cols) */}
-        <div className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-blue-200/70 bg-gradient-to-br from-blue-50 via-indigo-50 to-white p-5 dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-blue-950/40 xl:col-span-3">
+          {/* Enterprise-Grade Security Card (3 cols) */}
+          {wCfg.showSecurityCard && (
+            <div className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-blue-200/70 bg-gradient-to-br from-blue-50 via-indigo-50 to-white p-5 dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-blue-950/40 xl:col-span-3">
           <div>
             <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
               Enterprise-Grade Security
@@ -815,8 +935,10 @@ export function DashboardView({
             <span>Architecture & Security</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
-        </div>
-      </section>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -42,7 +42,7 @@ class WS_Site_Health:
                 "test": "theme_engine",
                 "label": "Active Theme & Compatibility",
                 "status": "good",
-                "detail": f"{get_option('stylesheet', ws_config.WS_DEFAULT_THEME)} ({len(themes)} installed: FSE + Classic PHP)",
+                "detail": f"{get_option('stylesheet', ws_config.WS_DEFAULT_THEME)} ({len(themes)} installed · Full Site Editing)",
             },
             {
                 "test": "plugin_bridge",

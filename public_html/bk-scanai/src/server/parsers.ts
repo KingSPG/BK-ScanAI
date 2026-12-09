@@ -3,7 +3,13 @@ import * as XLSX from 'xlsx';
 import { extractText, getDocumentProxy, inspectPages } from 'unpdf';
 import UTIF from 'utif';
 import { PNG } from 'pngjs';
-import type { DocumentType, SpreadsheetRowRecord } from '../types.ts';
+import type {
+  DocumentProcessingPolicy,
+  DocumentType,
+  OcrConfigPolicy,
+  SpreadsheetConfigPolicy,
+  SpreadsheetRowRecord,
+} from '../types.ts';
 
 export interface ParsedDocumentOutput {
   fileType: DocumentType;
@@ -61,17 +67,28 @@ function parseNumericCell(val: unknown): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+function parseAliasList(raw: string | undefined, defaults: string[]): string[] {
+  if (!raw || !raw.trim()) return defaults;
+  const custom = raw
+    .split(',')
+    .map((s) => normalizeHeaderKey(s))
+    .filter(Boolean);
+  return Array.from(new Set([...custom, ...defaults]));
+}
+
 function mapSpreadsheetRow(
   sheetName: string,
   rowIndex: number,
-  rawRow: Record<string, unknown>
+  rawRow: Record<string, unknown>,
+  columnMapping?: SpreadsheetConfigPolicy['columnMapping'],
+  currencyDefault = 'USD'
 ): SpreadsheetRowRecord {
   const normalized: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rawRow)) {
     normalized[normalizeHeaderKey(k)] = v;
   }
 
-  const pickString = (...keys: string[]): string | null => {
+  const pickString = (keys: string[]): string | null => {
     for (const k of keys) {
       const val = normalized[k];
       if (val !== undefined && val !== null && String(val).trim() !== '') {
@@ -81,7 +98,7 @@ function mapSpreadsheetRow(
     return null;
   };
 
-  const pickNumber = (...keys: string[]): number | null => {
+  const pickNumber = (keys: string[]): number | null => {
     for (const k of keys) {
       const val = parseNumericCell(normalized[k]);
       if (val !== null) return val;
@@ -92,14 +109,14 @@ function mapSpreadsheetRow(
   return {
     sheetName,
     rowIndex,
-    invoiceNumber: pickString('invoicenumber', 'invoiceno', 'invno', 'inv', 'invoiceid', 'docno', 'reference'),
-    invoiceDate: pickString('invoicedate', 'date', 'issuedate', 'billingdate', 'txdate'),
-    supplierName: pickString('suppliername', 'supplier', 'vendorname', 'vendor', 'merchant', 'seller', 'from'),
-    customerName: pickString('customername', 'customer', 'client', 'billto', 'buyer', 'recipient'),
-    subtotal: pickNumber('subtotal', 'netamount', 'sub_total', 'amountbeforetax', 'pretax'),
-    tax: pickNumber('tax', 'vat', 'gst', 'taxamount', 'salestax'),
-    total: pickNumber('total', 'totalamount', 'grandtotal', 'amount', 'grossamount', 'invoicetotal'),
-    currency: pickString('currency', 'curr', 'ccy'),
+    invoiceNumber: pickString(parseAliasList(columnMapping?.invoiceNumber, ['invoicenumber', 'invoiceno', 'invno', 'inv', 'invoiceid', 'docno', 'reference'])),
+    invoiceDate: pickString(parseAliasList(columnMapping?.invoiceDate, ['invoicedate', 'date', 'issuedate', 'billingdate', 'txdate'])),
+    supplierName: pickString(parseAliasList(columnMapping?.supplierName, ['suppliername', 'supplier', 'vendorname', 'vendor', 'merchant', 'seller', 'from'])),
+    customerName: pickString(parseAliasList(columnMapping?.customerName, ['customername', 'customer', 'client', 'billto', 'buyer', 'recipient'])),
+    subtotal: pickNumber(parseAliasList(columnMapping?.subtotal, ['subtotal', 'netamount', 'subtotal', 'amountbeforetax', 'pretax'])),
+    tax: pickNumber(parseAliasList(columnMapping?.tax, ['tax', 'vat', 'gst', 'taxamount', 'salestax'])),
+    total: pickNumber(parseAliasList(columnMapping?.total, ['total', 'totalamount', 'grandtotal', 'amount', 'grossamount', 'invoicetotal'])),
+    currency: pickString(parseAliasList(columnMapping?.currency, ['currency', 'curr', 'ccy'])) ?? currencyDefault,
     rawRow,
   };
 }
@@ -166,6 +183,9 @@ export async function parseDocumentBuffer(
   fileType: DocumentType,
   options?: {
     maxPagesPerChunk?: number;
+    processingPolicy?: Partial<DocumentProcessingPolicy>;
+    ocrConfig?: Partial<OcrConfigPolicy>;
+    spreadsheetConfig?: Partial<SpreadsheetConfigPolicy>;
     onProgress?: (percent: number, message: string) => void;
   }
 ): Promise<ParsedDocumentOutput> {
@@ -174,13 +194,25 @@ export async function parseDocumentBuffer(
   }
 
   const fileHash = crypto.createHash('sha256').update(buffer).digest('hex');
-  const maxPagesPerChunk = options?.maxPagesPerChunk ?? 25;
+  const maxPagesPerChunk = options?.maxPagesPerChunk ?? options?.processingPolicy?.maxPagesPerChunk ?? 25;
+  const maxPdfPages = options?.processingPolicy?.maxPdfPages ?? 1200;
+  const checkCorrupt = options?.processingPolicy?.corruptedFileDetection ?? true;
+  const encryptedPdfPolicy = options?.processingPolicy?.passwordProtectedPdfPolicy ?? 'reject';
   const qualityWarnings: string[] = [];
 
   if (fileType === 'PDF') {
     const header = buffer.subarray(0, 8).toString('latin1');
-    if (!header.includes('%PDF-')) {
+    if (checkCorrupt && !header.includes('%PDF-')) {
       throw new Error(`Corrupted PDF "${filename}": missing %PDF- file signature.`);
+    }
+
+    const tailText = buffer.subarray(Math.max(0, buffer.length - 8192)).toString('latin1');
+    const headText = buffer.subarray(0, Math.min(buffer.length, 8192)).toString('latin1');
+    if (/\/Encrypt\b/.test(headText) || /\/Encrypt\b/.test(tailText)) {
+      if (encryptedPdfPolicy === 'reject') {
+        throw new Error(`Encrypted / password-protected PDF "${filename}" is blocked by policy.`);
+      }
+      qualityWarnings.push('Encrypted PDF detected and flagged per passwordProtectedPdfPolicy.');
     }
 
     let pdfProxy;
@@ -193,6 +225,9 @@ export async function parseDocumentBuffer(
     }
 
     const totalPages = pdfProxy.numPages || 1;
+    if (totalPages > maxPdfPages) {
+      throw new Error(`PDF "${filename}" has ${totalPages} pages, exceeding the configured maxPdfPages limit (${maxPdfPages}).`);
+    }
     const chunkTexts: string[] = [];
     let scannedPages = 0;
 
@@ -237,8 +272,9 @@ export async function parseDocumentBuffer(
     const needsOcr = mergedText.length < 40 || avgCharsPerPage < 30 || scannedPages > totalPages / 2;
 
     if (needsOcr) {
+      const ocrEngineLabel = options?.ocrConfig?.defaultEngine ?? 'gemini_vision';
       qualityWarnings.push(
-        `Low selectable text density (${Math.round(avgCharsPerPage)} chars/page); routing to Gemini multimodal OCR.`
+        `Low selectable text density (${Math.round(avgCharsPerPage)} chars/page); routing to ${ocrEngineLabel} OCR.`
       );
     }
 
@@ -376,19 +412,22 @@ export async function parseDocumentBuffer(
   }
 
   if (fileType === 'XLSX' || fileType === 'XLS' || fileType === 'CSV') {
-    if (fileType === 'XLSX') {
+    if (fileType === 'XLSX' && checkCorrupt) {
       // XLSX is a ZIP container starting with PK\x03\x04
       if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
         throw new Error(`Corrupted XLSX "${filename}": invalid OpenXML ZIP signature.`);
       }
     }
 
+    const ssCfg = options?.spreadsheetConfig;
+    const rawFormulaMode = ssCfg?.formulaMode === 'raw';
+
     let workbook: XLSX.WorkBook;
     try {
       workbook =
         fileType === 'CSV'
           ? XLSX.read(buffer.toString('utf8'), { type: 'string', raw: true })
-          : XLSX.read(buffer, { type: 'buffer', raw: false });
+          : XLSX.read(buffer, { type: 'buffer', raw: rawFormulaMode });
     } catch (err) {
       throw new Error(
         `Corrupted ${fileType} "${filename}": ${err instanceof Error ? err.message : 'failed to parse spreadsheet'}`
@@ -399,26 +438,61 @@ export async function parseDocumentBuffer(
       throw new Error(`Empty spreadsheet "${filename}": contains 0 worksheets.`);
     }
 
+    let selectedSheets = workbook.SheetNames;
+    if (ssCfg?.multiSheetEnabled === false || ssCfg?.sheetSelection === 'first') {
+      selectedSheets = workbook.SheetNames.slice(0, 1);
+    } else if (ssCfg?.sheetSelection === 'named' && Array.isArray(ssCfg.targetSheetNames) && ssCfg.targetSheetNames.length > 0) {
+      const wanted = new Set(ssCfg.targetSheetNames.map((n) => n.trim().toLowerCase()));
+      const matched = workbook.SheetNames.filter((n) => wanted.has(n.trim().toLowerCase()));
+      if (matched.length > 0) selectedSheets = matched;
+    }
+
+    const maxRowsLimit = Math.max(10, ssCfg?.maxRowsLimit ?? 10000);
+    const headerRowOffset = Math.max(0, (ssCfg?.headerRowIndex ?? 1) - 1);
+    const currencyDefault = ssCfg?.currencyDefault || 'USD';
     const spreadsheetRows: SpreadsheetRowRecord[] = [];
     const textSections: string[] = [];
 
-    for (const sheetName of workbook.SheetNames) {
+    for (const sheetName of selectedSheets) {
       const sheet = workbook.Sheets[sheetName];
       if (!sheet) continue;
 
-      const jsonRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+      const jsonRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+        defval: '',
+        range: headerRowOffset > 0 ? headerRowOffset : undefined,
+      });
       const csvSnippet = XLSX.utils.sheet_to_csv(sheet);
 
       if (csvSnippet.trim()) {
         textSections.push(`=== Sheet: ${sheetName} ===\n${csvSnippet.trim()}`);
       }
 
-      jsonRows.forEach((rawRow, idx) => {
+      let emptyCount = 0;
+      for (let idx = 0; idx < jsonRows.length; idx++) {
+        if (spreadsheetRows.length >= maxRowsLimit) {
+          qualityWarnings.push(`Spreadsheet truncated at configured maxRowsLimit (${maxRowsLimit}).`);
+          break;
+        }
+        const rawRow = jsonRows[idx];
         const hasValues = Object.values(rawRow).some((v) => String(v ?? '').trim() !== '');
         if (hasValues) {
-          spreadsheetRows.push(mapSpreadsheetRow(sheetName, idx + 2, rawRow));
+          spreadsheetRows.push(
+            mapSpreadsheetRow(
+              sheetName,
+              idx + 2 + headerRowOffset,
+              rawRow,
+              ssCfg?.columnMapping,
+              currencyDefault
+            )
+          );
+        } else {
+          emptyCount++;
         }
-      });
+      }
+
+      if (emptyCount > 0 && ssCfg?.emptyRowPolicy === 'flag') {
+        qualityWarnings.push(`Sheet "${sheetName}" contained ${emptyCount} blank row(s).`);
+      }
     }
 
     if (textSections.length === 0 && spreadsheetRows.length === 0) {
@@ -427,8 +501,8 @@ export async function parseDocumentBuffer(
 
     return {
       fileType,
-      pageCount: workbook.SheetNames.length,
-      sheetCount: workbook.SheetNames.length,
+      pageCount: selectedSheets.length,
+      sheetCount: selectedSheets.length,
       extractedText: textSections.join('\n\n'),
       spreadsheetRows,
       needsOcr: false,

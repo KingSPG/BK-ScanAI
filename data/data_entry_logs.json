@@ -1,0 +1,206 @@
+[
+  {
+    "id": "delog_1796739349836_46a5fb",
+    "timestamp": "2026-12-08T14:15:49.836Z",
+    "level": "info",
+    "category": "reprocess",
+    "jobId": "dejob_1796739349827_2aeea135",
+    "documentId": "dedoc_1796739349828_672ffb84",
+    "userUid": "test-de-operator-uid",
+    "message": "Reprocessed job dejob_1796739349827_2aeea135 with mode=high_accuracy"
+  },
+  {
+    "id": "delog_1796739349835_78d776",
+    "timestamp": "2026-12-08T14:15:49.835Z",
+    "level": "warning",
+    "category": "ocr",
+    "documentId": "dedoc_1796739349828_672ffb84",
+    "userUid": "test-de-operator-uid",
+    "message": "Processed notes.txt (TXT, 1p) via utf8-layout-reconstructor · 81.6% confidence",
+    "details": {
+      "qualityScore": 0.96,
+      "uncertainBlocksCount": 1,
+      "processingTimeMs": 1
+    }
+  },
+  {
+    "id": "delog_1796739349828_b8b374",
+    "timestamp": "2026-12-08T14:15:49.829Z",
+    "level": "warning",
+    "category": "ocr",
+    "documentId": "dedoc_1796739349828_672ffb84",
+    "userUid": "test-de-operator-uid",
+    "message": "Processed notes.txt (TXT, 1p) via utf8-layout-reconstructor · 81.6% confidence",
+    "details": {
+      "qualityScore": 0.96,
+      "uncertainBlocksCount": 1,
+      "processingTimeMs": 1
+    }
+  },
+  {
+    "id": "delog_1796739348944_615496",
+    "timestamp": "2026-12-08T14:15:48.944Z",
+    "level": "info",
+    "category": "ocr",
+    "documentId": "dedoc_1796739348937_be159e2c",
+    "message": "Processed ledger.docx (DOCX, 1p) via openxml-docx-parser · 99.0% confidence",
+    "details": {
+      "qualityScore": 0.98,
+      "uncertainBlocksCount": 0,
+      "processingTimeMs": 6
+    }
+  },
+  {
+    "id": "delog_1796738588971_3d2331",
+    "timestamp": "2026-12-08T14:03:08.971Z",
+    "level": "info",
+    "category": "reprocess",
+    "jobId": "dejob_1796738588962_2af0c1d9",
+    "documentId": "dedoc_1796738588963_6b5dc25c",
+    "userUid": "test-de-operator-uid",
+    "message": "Reprocessed job dejob_1796738588962_2af0c1d9 with mode=high_accuracy"
+  },
+  {
+    "id": "delog_1796738588970_d0f719",
+    "timestamp": "2026-12-08T14:03:08.970Z",
+    "level": "warning",
+    "category": "ocr",
+    "documentId": "dedoc_1796738588963_6b5dc25c",
+    "userUid": "test-de-operator-uid",
+    "message": "Processed notes.txt (TXT, 1p) via utf8-layout-reconstructor · 81.6% confidence",
+    "details": {
+      "qualityScore": 0.96,
+      "uncertainBlocksCount": 1,
+      "processingTimeMs": 1
+    }
+  },
+  {
+    "id": "delog_1796738588963_2bb06c",
+    "timestamp": "2026-12-08T14:03:08.964Z",
+    "level": "warning",
+    "category": "ocr",
+    "documentId": "dedoc_1796738588963_6b5dc25c",
+    "userUid": "test-de-operator-uid",
+    "message": "Processed notes.txt (TXT, 1p) via utf8-layout-reconstructor · 81.6% confidence",
+    "details": {
+      "qualityScore": 0.96,
+      "uncertainBlocksCount": 1,
+      "processingTimeMs": 0
+    }
+  },
+  {
+    "id": "delog_1796738588183_f8205a",
+    "timestamp": "2026-12-08T14:03:08.183Z",
+    "level": "info",
+    "category": "ocr",
+    "documentId": "dedoc_1796738588174_4f594657",
+    "message": "Processed ledger.docx (DOCX, 1p) via openxml-docx-parser · 99.0% confidence",
+    "details": {
+      "qualityScore": 0.98,
+      "uncertainBlocksCount": 0,
+      "processingTimeMs": 9
+    }
+  },
+  {
+    "id": "delog_1796737980367_bddf13",
+    "timestamp": "2026-12-08T13:53:00.367Z",
+    "level": "info",
+    "category": "reprocess",
+    "jobId": "dejob_1796737980360_c46d96eb",
+    "documentId": "dedoc_1796737980361_683ac500",
+    "userUid": "test-de-operator-uid",
+    "message": "Reprocessed job dejob_1796737980360_c46d96eb with mode=high_accuracy"
+  },
+  {
+    "id": "delog_1796737980367_8d7c92",
+    "timestamp": "2026-12-08T13:53:00.367Z",
+    "level": "warning",
+    "category": "ocr",
+    "documentId": "dedoc_1796737980361_683ac500",
+    "userUid": "test-de-operator-uid",
+    "message": "Processed notes.txt (TXT, 1p) via utf8-layout-reconstructor · 81.6% confidence",
+    "details": {
+      "qualityScore": 0.96,
+      "uncertainBlocksCount": 1,
+      "processingTimeMs": 1
+    }
+  },
+  {
+    "id": "delog_1796737980361_bd913d",
+    "timestamp": "2026-12-08T13:53:00.361Z",
+    "level": "warning",
+    "category": "ocr",
+    "documentId": "dedoc_1796737980361_683ac500",
+    "userUid": "test-de-operator-uid",
+    "message": "Processed notes.txt (TXT, 1p) via utf8-layout-reconstructor · 81.6% confidence",
+    "details": {
+      "qualityScore": 0.96,
+      "uncertainBlocksCount": 1,
+      "processingTimeMs": 0
+    }
+  },
+  {
+    "id": "delog_1796737979459_2887f8",
+    "timestamp": "2026-12-08T13:52:59.459Z",
+    "level": "info",
+    "category": "ocr",
+    "documentId": "dedoc_1796737979452_967652dd",
+    "message": "Processed ledger.docx (DOCX, 1p) via openxml-docx-parser · 99.0% confidence",
+    "details": {
+      "qualityScore": 0.98,
+      "uncertainBlocksCount": 0,
+      "processingTimeMs": 8
+    }
+  },
+  {
+    "id": "delog_1796737696954_bd4a9e",
+    "timestamp": "2026-12-08T13:48:16.954Z",
+    "level": "info",
+    "category": "reprocess",
+    "jobId": "dejob_1796737696946_e2c2f7fb",
+    "documentId": "dedoc_1796737696946_da0f8f2e",
+    "userUid": "test-de-operator-uid",
+    "message": "Reprocessed job dejob_1796737696946_e2c2f7fb with mode=high_accuracy"
+  },
+  {
+    "id": "delog_1796737696953_241379",
+    "timestamp": "2026-12-08T13:48:16.953Z",
+    "level": "warning",
+    "category": "ocr",
+    "documentId": "dedoc_1796737696946_da0f8f2e",
+    "userUid": "test-de-operator-uid",
+    "message": "Processed notes.txt (TXT, 1p) via utf8-layout-reconstructor · 81.6% confidence",
+    "details": {
+      "qualityScore": 0.96,
+      "uncertainBlocksCount": 1,
+      "processingTimeMs": 1
+    }
+  },
+  {
+    "id": "delog_1796737696947_9f4b33",
+    "timestamp": "2026-12-08T13:48:16.947Z",
+    "level": "warning",
+    "category": "ocr",
+    "documentId": "dedoc_1796737696946_da0f8f2e",
+    "userUid": "test-de-operator-uid",
+    "message": "Processed notes.txt (TXT, 1p) via utf8-layout-reconstructor · 81.6% confidence",
+    "details": {
+      "qualityScore": 0.96,
+      "uncertainBlocksCount": 1,
+      "processingTimeMs": 1
+    }
+  },
+  {
+    "id": "delog_1796737696056_138c61",
+    "timestamp": "2026-12-08T13:48:16.056Z",
+    "level": "info",
+    "category": "ocr",
+    "documentId": "dedoc_1796737696049_0f98781b",
+    "message": "Processed ledger.docx (DOCX, 1p) via openxml-docx-parser · 99.0% confidence",
+    "details": {
+      "qualityScore": 0.98,
+      "uncertainBlocksCount": 0,
+      "processingTimeMs": 7
+    }
+  }
+]

@@ -4,10 +4,10 @@
   "version": "1.0.0",
   "scripts": {
     "postinstall": "npm --prefix public_html/bk-scanai install --no-audit --no-fund",
-    "dev": "python3 manage.py runserver 0.0.0.0:3000",
-    "start": "NODE_ENV=production python3 manage.py runserver 0.0.0.0:3000",
-    "build": "npm --prefix public_html/bk-scanai run build && python3 -m compileall -q manage.py passenger_wsgi.py ws_config.py ws_config_sample.py ws_settings.py ws_load.py ws_blog_header.py ws_index.py ws_activate.py ws_signup.py ws_login.py ws_comments_post.py ws_cron.py ws_links_opml.py ws_mail.py ws_trackback.py ws_xmlrpc.py workshop ws_includes ws_compat ws_admin ws-content/plugins/bk-scanai-manager.py",
-    "lint": "npm --prefix public_html/bk-scanai run lint && python3 -m py_compile manage.py ws_config.py ws_settings.py ws_login.py workshop/server.py workshop/urls.py ws_compat/public_html_runtime.py ws_admin/views.py ws_admin/views_public_html.py ws_admin/includes/class_ws_security.py ws_includes/auth.py ws_includes/seed.py ws-content/plugins/bk-scanai-manager.py",
+    "dev": "PORT=3000 DISABLE_HMR=true npm --prefix public_html/bk-scanai run dev",
+    "start": "PORT=${PORT:-3000} NODE_ENV=production npm --prefix public_html/bk-scanai run start",
+    "build": "npm --prefix public_html/bk-scanai run build",
+    "lint": "npm --prefix public_html/bk-scanai run lint",
     "test": "npm --prefix public_html/bk-scanai test"
   },
   "dependencies": {

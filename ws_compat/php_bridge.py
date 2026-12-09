@@ -455,21 +455,6 @@ def inspect_and_bridge_php_plugin(plugin_file: Path, plugin_slug: str, activate_
                 if js_candidate.exists():
                     ws_enqueue_script(handle, f"/ws-content/plugins/{plugin_file.parent.name}/{handle}.js", in_footer=True)
 
-        if "hello.php" in plugin_slug or "Hello Dolly" in headers.get("name", ""):
-            add_action(
-                "admin_notices",
-                lambda: "Hello, Workshop! Classic WordPress plugin compatibility is active.",
-            )
-
-        if "akismet" in plugin_slug.lower():
-            def _akismet_spam_filter(comment_data: dict[str, Any]) -> dict[str, Any]:
-                body = (comment_data.get("comment_content") or "").lower()
-                spam_terms = ("viagra", "casino", "crypto-airdrop", "free-money-click")
-                if any(t in body for t in spam_terms):
-                    comment_data["comment_approved"] = "spam"
-                return comment_data
-            add_filter("preprocess_comment", _akismet_spam_filter)
-
     return {
         "headers": headers,
         "actions": sorted(set(a[0] for a in actions_found)),

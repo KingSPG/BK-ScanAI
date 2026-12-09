@@ -89,6 +89,15 @@ def _nav_icon_svg(key: str) -> str:
             '<path d="M9 3v4M15 3v4M12 17v4" stroke="#fde047" stroke-width="2" stroke-linecap="round"/>'
             '<path d="M6.5 7.5h11v4.2a5.5 5.5 0 0 1-11 0Z" fill="url(#ws_g_plg)" fill-opacity="0.32" stroke="#2dd4bf" stroke-width="1.8" stroke-linejoin="round"/>'
         )
+    elif key in ("bk-scanai-settings", "bk-scanai"):
+        inner = (
+            '<defs><linearGradient id="ws_g_bk" x1="0" y1="0" x2="1" y2="1">'
+            '<stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#2563eb"/>'
+            '</linearGradient></defs>'
+            '<rect x="3" y="3" width="7" height="7" rx="1.5" fill="url(#ws_g_bk)" fill-opacity="0.4" stroke="#38bdf8" stroke-width="1.8"/>'
+            '<rect x="14" y="3" width="7" height="7" rx="1.5" fill="url(#ws_g_bk)" fill-opacity="0.4" stroke="#38bdf8" stroke-width="1.8"/>'
+            '<rect x="3" y="14" width="18" height="7" rx="1.5" fill="url(#ws_g_bk)" fill-opacity="0.4" stroke="#60a5fa" stroke-width="1.8"/>'
+        )
     elif key == "app-studio":
         inner = (
             '<defs><linearGradient id="ws_g_stu" x1="0" y1="0" x2="1" y2="1">'
@@ -216,6 +225,30 @@ def _subnav_icon_svg(skey: str) -> str:
         "privacy": ("#fb7185", '<path d="M12 3 4 6.5v5.2c0 5.1 3.4 9.1 8 10.3 4.6-1.2 8-5.2 8-10.3V6.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'),
         "security": ("#34d399", '<rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="currentColor" stroke-width="1.8"/>'),
         "connectors": ("#fb923c", '<path d="M7 7h10v4H7zM9 11v6M15 11v6M5 17h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        # BK ScanAI Administration sub-items
+        "bk-scanai-settings": ("#38bdf8", '<rect x="3" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="14" width="18" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/>'),
+        "bk-scanai-users": ("#fbbf24", '<circle cx="9" cy="8" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M3 20v-1.5A4.5 4.5 0 0 1 7.5 14h3a4.5 4.5 0 0 1 4.5 4.5V20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        "bk-scanai-features": ("#34d399", '<rect x="3" y="6" width="18" height="12" rx="6" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="12" r="3" fill="currentColor"/>'),
+        "bk-scanai-dashboard-ui": ("#a855f7", '<rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M3 9h18M9 9v11" stroke="currentColor" stroke-width="1.8"/>'),
+        "bk-scanai-homepage": ("#f472b6", '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M3.6 9h16.8M3.6 15h16.8" stroke="currentColor" stroke-width="1.5"/>'),
+        "bk-scanai-doc-processing": ("#38bdf8", '<path d="M7 3h7l5 5v13H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 13h6M10 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        "bk-scanai-ocr": ("#22d3ee", '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7 12h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        "bk-scanai-spreadsheet": ("#10b981", '<rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16" stroke="currentColor" stroke-width="1.5"/>'),
+        "bk-scanai-ai-providers": ("#c084fc", '<path d="M12 3l2.2 5.3L19.5 10.5l-5.3 2.2L12 18l-2.2-5.3L4.5 10.5l5.3-2.2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'),
+        "bk-scanai-api-keys": ("#fb923c", '<circle cx="8" cy="15" r="4" stroke="currentColor" stroke-width="1.8"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        "bk-scanai-extraction-prompts": ("#fbbf24", '<path d="M8 9h8M8 13h6M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4 3V6a2 2 0 0 1 2-2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'),
+        "bk-scanai-validation": ("#34d399", '<path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>'),
+        "bk-scanai-cross-verify": ("#60a5fa", '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'),
+        "bk-scanai-api-admin": ("#2dd4bf", '<polyline points="8 8 4 12 8 16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16 8 20 12 16 16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'),
+        "bk-scanai-queue": ("#fbbf24", '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l3.5 2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'),
+        "bk-scanai-db-search": ("#34d399", '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13" stroke="currentColor" stroke-width="1.8"/>'),
+        "bk-scanai-billing": ("#38bdf8", '<rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M3 10h18" stroke="currentColor" stroke-width="1.8"/>'),
+        "bk-scanai-credits": ("#f59e0b", '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'),
+        "bk-scanai-roles": ("#fb7185", '<path d="M12 3 4 6.5v5.2c0 5.1 3.4 9.1 8 10.3 4.6-1.2 8-5.2 8-10.3V6.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'),
+        "bk-scanai-audit": ("#94a3b8", '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+        "bk-scanai-analytics-health": ("#22d3ee", '<path d="M3 12h4l3-7 4 14 3-7h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
+        "bk-scanai-system": ("#60a5fa", '<circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+        "bk-scanai-data-entry": ("#38bdf8", '<rect x="2" y="4" width="20" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M6 8h4M12 8h6M6 12h8M6 16h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'),
     }
     color, path_html = icons.get(
         skey,
@@ -266,29 +299,24 @@ def render_admin_shell(
     nav_groups = [
         ("dashboard", "Dashboard", "/ws-admin/", [
             ("dashboard", "Home", "/ws-admin/"),
-            ("about", "About Workshop", "/ws-admin/about"),
-            ("docs", "Docs", "/ws-admin/docs"),
             ("site-health", "Site Health", "/ws-admin/site-health"),
+            ("docs", "Docs", "/ws-admin/docs"),
         ]),
         ("app-studio", "Studio", "/ws-admin/app-studio", [
-            ("ai-studio", "AI Studio (Offline)", "/ws-admin/ai-studio"),
             ("app-studio", "Apps & Runtime", "/ws-admin/app-studio"),
             ("baas-models", "Backend Data Models", "/ws-admin/baas-models"),
             ("project-dbs", "Project Databases", "/ws-admin/database?tab=projects&ctx=studio"),
-            ("app-builder", "Multi-OS & APK Builder", "/ws-admin/app-builder"),
             ("api-keys", "API Keys & Webhooks", "/ws-admin/api-keys"),
         ]),
         ("public-html", "Public html", "/ws-admin/public-html", [
             ("files", "File Manager", "/ws-admin/public-html"),
             ("runtime", "Backend & Runtimes", "/ws-admin/public-html?tab=runtime"),
-            ("pub-dbs", "Project Databases", "/ws-admin/database?tab=projects&ctx=public-html"),
             ("settings", "cPanel & Domains", "/ws-admin/public-html?tab=settings"),
         ]),
         ("posts", "Posts", "/ws-admin/edit", [
             ("all-posts", "All Posts", "/ws-admin/edit"),
             ("new-post", "Add New Post", "/ws-admin/post-new"),
             ("categories", "Categories", "/ws-admin/edit-tags?taxonomy=category"),
-            ("tags", "Tags", "/ws-admin/edit-tags?taxonomy=post_tag"),
         ]),
         ("media", "Media", "/ws-admin/upload", [
             ("library", "Library", "/ws-admin/upload"),
@@ -297,22 +325,13 @@ def render_admin_shell(
             ("all-pages", "All Pages", "/ws-admin/edit?post_type=page"),
             ("new-page", "Add New Page", "/ws-admin/post-new?post_type=page"),
         ]),
-        ("comments", "Comments", "/ws-admin/edit-comments", []),
         ("appearance", "Appearance", "/ws-admin/themes", [
             ("themes", "Themes", "/ws-admin/themes"),
-            ("theme-install", "Add New Theme", "/ws-admin/theme-install"),
             ("site-editor", "Site Editor (FSE)", "/ws-admin/site-editor"),
-            ("font-library", "Font Library", "/ws-admin/font-library"),
-            ("customize", "Customize", "/ws-admin/customize"),
-            ("custom-header", "Header & Background", "/ws-admin/custom-header"),
-            ("widgets", "Widgets", "/ws-admin/widgets"),
-            ("menus", "Menus", "/ws-admin/nav-menus"),
-            ("theme-editor", "Theme File Editor", "/ws-admin/theme-editor"),
         ]),
         ("plugins", "Plugins", "/ws-admin/plugins", [
             ("installed-plugins", "Installed Plugins", "/ws-admin/plugins"),
             ("plugin-install", "Add New Plugin", "/ws-admin/plugin-install"),
-            ("plugin-editor", "Plugin File Editor", "/ws-admin/plugin-editor"),
         ]),
         ("users", "Users", "/ws-admin/users", [
             ("all-users", "All Users", "/ws-admin/users"),
@@ -324,29 +343,41 @@ def render_admin_shell(
             ("database", "Database Manager", "/ws-admin/database"),
             ("import", "Import (WXR)", "/ws-admin/import"),
             ("export", "Export (WXR)", "/ws-admin/export"),
-            ("site-health", "Site Health", "/ws-admin/site-health"),
             ("cron", "Scheduled Cron", "/ws-admin/cron"),
-            ("links", "Links Manager", "/ws-admin/link-manager"),
-            ("export-personal-data", "Export Personal Data", "/ws-admin/export-personal-data"),
-            ("erase-personal-data", "Erase Personal Data", "/ws-admin/erase-personal-data"),
+            ("site-health", "Site Health", "/ws-admin/site-health"),
         ]),
         ("settings", "Settings", "/ws-admin/options-general", [
             ("general", "General", "/ws-admin/options-general"),
-            ("updates", "Updates", "/ws-admin/update-core"),
-            ("setup-config", "Database & Setup", "/ws-admin/setup-config"),
-            ("writing", "Writing", "/ws-admin/options-writing"),
             ("reading", "Reading", "/ws-admin/options-reading"),
-            ("discussion", "Discussion", "/ws-admin/options-discussion"),
-            ("media", "Media", "/ws-admin/options-media"),
             ("permalinks", "Permalinks", "/ws-admin/options-permalink"),
-            ("privacy", "Privacy", "/ws-admin/options-privacy"),
+            ("setup-config", "Database & Setup", "/ws-admin/setup-config"),
             ("security", "Security", "/ws-admin/security"),
-            ("connectors", "Connectors", "/ws-admin/options-connectors"),
+            ("updates", "Updates", "/ws-admin/update-core"),
         ]),
     ]
 
     for pm in registry.admin_menus:
-        nav_groups.append((pm["menu_slug"], pm["menu_title"], f"/ws-admin/plugin-page?slug={esc_attr(pm['menu_slug'])}", []))
+        p_slug = pm["menu_slug"]
+        raw_subs = registry.admin_submenus.get(p_slug, [])
+        mapped_subs = [
+            (
+                sub["menu_slug"],
+                sub["menu_title"],
+                f"/ws-admin/plugin-page?slug={esc_attr(sub['menu_slug'])}",
+            )
+            for sub in raw_subs
+        ]
+        group_entry = (
+            p_slug,
+            pm["menu_title"],
+            f"/ws-admin/plugin-page?slug={esc_attr(p_slug)}",
+            mapped_subs,
+        )
+        pos = pm.get("position", 80)
+        if pos <= 5 or p_slug == "bk-scanai-settings":
+            nav_groups.insert(1, group_entry)
+        else:
+            nav_groups.append(group_entry)
 
     update_dot = '<span class="ws-update-count" title="New update available">1</span>' if has_core_update else ""
 
@@ -431,12 +462,10 @@ def render_admin_shell(
       document.documentElement.classList.add("ws-no-anim");
       try {{
         var saved = localStorage.getItem("ws_sidebar_collapsed");
-        if (saved !== "0") {{
+        if (saved === "1") {{
           document.documentElement.classList.add("ws-sidebar-collapsed");
         }}
-      }} catch (e) {{
-        document.documentElement.classList.add("ws-sidebar-collapsed");
-      }}
+      }} catch (e) {{}}
     }})();
   </script>
   <style>
@@ -1166,34 +1195,39 @@ def render_admin_shell(
 </head>
 <body>
   <header class="ws-topbar">
-    <div style="display:flex;align-items:center;gap:8px;">
-      <a href="/ws-admin/" style="display:flex;align-items:center;gap:9px;font-weight:700;font-family:'Plus Jakarta Sans',sans-serif;padding-left:2px;">
-        <img src="/ws-admin/images/workshop-logo.svg" alt="BK ScanAI Workshop" style="width:26px;height:26px;object-fit:contain;filter:drop-shadow(0 0 8px rgba(56,189,248,0.6));" />
-        <span style="font-size:15px;letter-spacing:-0.01em;">BK ScanAI <span style="color:#38bdf8;font-weight:600;font-size:12px;">Workshop</span></span>
+    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+      <button type="button" onclick="wsToggleSidebar()" title="Toggle Navigation Sidebar" aria-label="Toggle Sidebar" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:7px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#e2e8f0;cursor:pointer;flex-shrink:0;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <a href="/ws-admin/" style="display:flex;align-items:center;gap:8px;font-weight:700;font-family:'Plus Jakarta Sans',sans-serif;padding-left:2px;flex-shrink:0;">
+        <img src="/ws-admin/images/workshop-logo.svg" alt="BK ScanAI Admin" style="width:24px;height:24px;object-fit:contain;" />
+        <span style="font-size:14.5px;letter-spacing:-0.01em;">BK ScanAI <span style="color:#38bdf8;font-weight:600;font-size:11.5px;">Admin</span></span>
       </a>
-      <a href="/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>
-        <span>Visit Site</span>
-      </a>
-      <a href="/ws-admin/post-new" style="display:inline-flex;align-items:center;gap:5px;">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        <span>New Post</span>
-      </a>
-      <a href="/ws-admin/app-studio" style="display:inline-flex;align-items:center;gap:5px;">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9 9l3 3-3 3M13 15h3"/></svg>
-        <span>Studio</span>
-      </a>
-      <a href="/ws-admin/public-html" style="display:inline-flex;align-items:center;gap:5px;">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
-        <span>Public html</span>
-      </a>
+      <span style="color:rgba(255,255,255,0.22);user-select:none;">/</span>
+      <span style="font-size:12.5px;font-weight:600;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px;">{esc_html(page_title)}</span>
+      <div style="display:flex;align-items:center;gap:4px;margin-left:8px;">
+        <a href="/ws-admin/plugin-page?slug=bk-scanai-settings" style="display:inline-flex;align-items:center;gap:5px;background:rgba(56,189,248,0.14);color:#e0f2fe;border:1px solid rgba(56,189,248,0.24);">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8M12 8v8"/></svg>
+          <span>Console</span>
+        </a>
+        <a href="/ws-admin/plugin-page?slug=bk-scanai-data-entry&section=data-entry-admin" style="display:inline-flex;align-items:center;gap:5px;">
+          <span>Data Entry</span>
+        </a>
+        <a href="/ws-admin/public-html" style="display:inline-flex;align-items:center;gap:5px;">
+          <span>Files</span>
+        </a>
+      </div>
     </div>
-    <div style="display:flex;align-items:center;gap:10px;">
+    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+      <a href="/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>
+        <span>Open App</span>
+      </a>
       <a href="/ws-admin/profile" style="display:inline-flex;align-items:center;gap:6px;">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
         <span>{esc_html(current_user.get('display_name', 'Admin'))}</span>
       </a>
-      <a href="/ws-login?action=logout">Log Out</a>
+      <a href="/ws-login?action=logout" style="color:#fca5a5;">Log Out</a>
     </div>
   </header>
   <div class="ws-layout">

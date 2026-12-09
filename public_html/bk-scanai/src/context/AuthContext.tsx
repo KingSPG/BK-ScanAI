@@ -48,6 +48,10 @@ function formatFirebaseError(err: unknown, fallback: string): string {
   if (msg.includes('auth/popup-closed-by-user')) {
     return 'Google sign-in popup was closed before completing.';
   }
+  if (msg.includes('auth/unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `This domain (${host}) is not authorized in Firebase Authentication. Add it under Firebase Console → Authentication → Settings → Authorized domains, or switch to a Firebase project owned by your current account.`;
+  }
   return msg;
 }
 

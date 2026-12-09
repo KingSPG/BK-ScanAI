@@ -10,7 +10,12 @@ import {
   Sparkles,
   UploadCloud,
 } from 'lucide-react';
-import type { DocumentRecord } from '../types.ts';
+import {
+  DEFAULT_PLATFORM_CONFIG,
+  type DashboardCustomization,
+  type DocumentRecord,
+  type UserProfileRecord,
+} from '../types.ts';
 import { StatusLabel } from './DashboardView.tsx';
 
 interface UploadViewProps {
@@ -20,6 +25,8 @@ interface UploadViewProps {
   onReprocess: (id: string) => Promise<void>;
   onInspectDocument: (doc: DocumentRecord) => void;
   uploading: boolean;
+  uploadLimits?: DashboardCustomization['uploadLimits'];
+  userProfile?: UserProfileRecord | null;
 }
 
 export function UploadView({
@@ -29,9 +36,17 @@ export function UploadView({
   onReprocess,
   onInspectDocument,
   uploading,
+  uploadLimits = DEFAULT_PLATFORM_CONFIG.dashboard.uploadLimits,
+  userProfile,
 }: UploadViewProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
+
+  const acceptExt = uploadLimits.allowedFormats
+    .map((f) =>
+      f === 'JPG' ? '.jpg,.jpeg' : f === 'TIFF' ? '.tif,.tiff' : `.${f.toLowerCase()}`
+    )
+    .join(',');
 
   const activeJobs = documents.filter((d) =>
     ['queued', 'parsing', 'extracting', 'validating'].includes(d.status)
@@ -48,6 +63,11 @@ export function UploadView({
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Ingest multi-page PDFs (chunked up to 1,000+ pages), scanned images (JPG, PNG, TIFF), and
             multi-sheet Excel/CSV ledgers.
+            {userProfile && (
+              <span className="ml-2 font-semibold text-blue-600 dark:text-sky-400">
+                {userProfile.creditsBalance.toLocaleString()} credits available
+              </span>
+            )}
           </p>
         </div>
         <button
@@ -66,7 +86,7 @@ export function UploadView({
           ref={inputRef}
           type="file"
           multiple
-          accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv"
+          accept={acceptExt || '.pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv'}
           className="hidden"
           onChange={(e) => {
             if (e.target.files && e.target.files.length > 0) {
@@ -108,11 +128,17 @@ export function UploadView({
             )}
           </div>
           <div className="mt-4 font-display text-base font-bold text-slate-900 dark:text-white">
-            {uploading ? 'Uploading files to background queue...' : 'Drop up to 25 documents per batch'}
+            {uploading
+              ? 'Uploading files to background queue...'
+              : `Drop up to ${uploadLimits.maxFilesPerUpload || 25} documents per batch`}
           </div>
           <p className="mt-1 max-w-lg text-xs text-slate-500 dark:text-slate-400">
-            Supports born-digital PDFs, scanned PDFs, JPG/PNG receipts, multi-frame TIFFs, multi-sheet
-            XLSX/XLS workbooks, and CSV exports up to 50 MB each.
+            Accepted formats: {uploadLimits.allowedFormats.join(', ')} · Max {uploadLimits.maxFileSizeMb} MB
+            per file
+            {uploadLimits.enforceCredits
+              ? ` · ${uploadLimits.creditsPerDocument} credit per document`
+              : ''}
+            .
           </p>
           <button
             type="button"

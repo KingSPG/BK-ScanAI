@@ -1259,7 +1259,7 @@ def view_docs(user: dict[str, Any], notice: str = "", error: str = "") -> str:
             <div class="ws-docs-box">
               <h4>Web, CMS &amp; Headless API URLs</h4>
               <ul>
-                <li><a href="/" target="_blank" class="mono">/</a> — Live Website / Primary Root (<a href="/?ws_theme_preview=workshop-classic" target="_blank">Docs Theme Preview</a>)</li>
+                <li><a href="/" target="_blank" class="mono">/</a> — Live Website / Primary Root (<a href="/?ws_theme_preview=workshop-studio" target="_blank">Theme Preview</a>)</li>
                 <li><a href="/ws-admin/" class="mono">/ws-admin/</a> — Admin Dashboard (<code class="mono">/wp-admin/</code> compatible)</li>
                 <li><a href="https://github.com/biswakosh/Workshop#readme" target="_blank" rel="noopener noreferrer" class="mono">github.com/biswakosh/Workshop</a> — Official GitHub README &amp; Releases</li>
                 <li><a href="/readme.html" target="_blank" class="mono">/readme.html</a> — Offline Setup &amp; Quick Start Guide</li>

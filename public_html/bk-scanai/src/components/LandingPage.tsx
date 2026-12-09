@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { MotionConfig, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,17 +8,13 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
-  Cpu,
-  FileCheck2,
   FileSearch,
-  FileSpreadsheet,
   FileText,
-  Filter,
   Flame,
   GitCompare,
   Globe,
-  Key,
-  Layers,
+  HelpCircle,
+  Keyboard,
   Lock,
   Menu,
   Moon,
@@ -28,24 +24,20 @@ import {
   ScanText,
   Search,
   Server,
-  Settings,
-  Shield,
-  ShieldAlert,
   ShieldCheck,
-  Sliders,
-  Sparkles,
   Sun,
-  Table2,
   UploadCloud,
-  User,
   X,
   Zap,
 } from 'lucide-react';
-import type { DashboardMetrics, DocumentRecord } from '../types.ts';
+import type { DashboardMetrics, DocumentRecord, PlatformConfig } from '../types.ts';
+import { DEFAULT_PLATFORM_CONFIG } from '../types.ts';
 import type { NavTab } from './Sidebar.tsx';
 import { BkLogo } from './BkLogo.tsx';
 import { HeroScannerStage } from './HeroScannerStage.tsx';
 import { PartnerLogosStrip } from './PartnerLogosStrip.tsx';
+import { InteractiveDataEntryPreview } from './InteractiveDataEntryPreview.tsx';
+import { DocumentProcessingMatrix } from './DocumentProcessingMatrix.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import usecaseFinanceImg from '../assets/images/usecase_finance_1796670012022.jpg';
 import usecaseLegalImg from '../assets/images/usecase_legal_1796670012751.jpg';
@@ -67,12 +59,14 @@ interface LandingPageProps {
   metrics: DashboardMetrics | null;
   documents: DocumentRecord[];
   onEnterDashboard: (tab?: NavTab) => void;
+  onOpenAuth?: (mode: 'signin' | 'signup') => void;
   onInspectDocument: (doc: DocumentRecord) => void;
   darkMode: boolean;
   onToggleDarkMode: () => void;
   lang: 'en' | 'bn';
   onToggleLang: () => void;
   cmsBranding?: CmsBranding | null;
+  platformConfig?: PlatformConfig;
 }
 
 type ModalType =
@@ -91,11 +85,14 @@ export function LandingPage({
   metrics,
   documents,
   onEnterDashboard,
+  onOpenAuth,
   onInspectDocument,
   darkMode,
   onToggleDarkMode,
   lang,
   onToggleLang,
+  cmsBranding,
+  platformConfig = DEFAULT_PLATFORM_CONFIG,
 }: LandingPageProps) {
   const { user, signInWithGoogle, signOutUser } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -103,11 +100,23 @@ export function LandingPage({
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSuccess, setNewsletterSuccess] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
-  const [selectedPricingTier, setSelectedPricingTier] = useState<'starter' | 'pro' | 'enterprise'>('pro');
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signin');
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [previewTab, setPreviewTab] = useState<'overview' | 'data_entry' | 'cross_verify' | 'analytics'>('overview');
+  const [previewSearch, setPreviewSearch] = useState('');
+
+  const hp = platformConfig?.homepage ?? DEFAULT_PLATFORM_CONFIG.homepage;
+  const pricing = platformConfig?.pricing ?? DEFAULT_PLATFORM_CONFIG.pricing;
+  const effectiveDescription = hp.heroDescription || cmsBranding?.heroSubtitle || DEFAULT_PLATFORM_CONFIG.homepage.heroDescription;
+  const effectiveTagline = hp.tagline || cmsBranding?.tagline || DEFAULT_PLATFORM_CONFIG.homepage.tagline;
 
   const openAuth = (mode: 'signin' | 'signup' = 'signin') => {
+    if (onOpenAuth) {
+      onOpenAuth(mode);
+      return;
+    }
     setAuthModalMode(mode);
     setAuthModalOpen(true);
   };
@@ -130,42 +139,42 @@ export function LandingPage({
     {
       num: 1,
       title: 'Upload Documents',
-      desc: 'PDF, JPG, PNG, TIFF, XLSX, XLS, CSV',
+      desc: 'PDF, JPG, PNG, TIFF, DOCX, XLSX, CSV',
       tab: 'upload' as NavTab,
       icon: UploadCloud,
     },
     {
       num: 2,
-      title: 'Extract with AI',
-      desc: 'Get structured data using advanced AI',
-      tab: 'documents' as NavTab,
-      icon: ScanText,
+      title: 'BK Data Entry',
+      desc: 'Blur recovery & multilingual layout copy',
+      tab: 'data_entry' as NavTab,
+      icon: Keyboard,
     },
     {
       num: 3,
-      title: 'Validate & Verify',
-      desc: 'Check calculations, find errors',
+      title: 'Extract & Validate',
+      desc: 'Structured JSON & invariant math audit',
       tab: 'validation' as NavTab,
       icon: ShieldCheck,
     },
     {
       num: 4,
       title: 'Compare Documents',
-      desc: 'PDF-PDF, PDF-Excel cross verification',
+      desc: 'PDF-PDF & PDF-Excel reconciliation',
       tab: 'cross_verify' as NavTab,
       icon: Scale,
     },
     {
       num: 5,
       title: 'Search Instantly',
-      desc: 'Find any document using AI search',
+      desc: 'Hybrid semantic & keyword retrieval',
       tab: 'search' as NavTab,
       icon: FileSearch,
     },
     {
       num: 6,
       title: 'Get Insights',
-      desc: 'Powerful analytics & reports',
+      desc: 'Throughput metrics & export reports',
       tab: 'analytics' as NavTab,
       icon: BarChart3,
     },
@@ -198,67 +207,107 @@ export function LandingPage({
     },
   ];
 
+  const scrollToSection = (targetId: string) => {
+    if (targetId === 'top') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-[#F0F5FF] text-slate-900 transition-colors duration-200 dark:bg-[#03091E] dark:text-slate-100">
+    <MotionConfig reducedMotion="user">
+    <div className="min-h-screen overflow-x-hidden bg-[#F0F5FF] text-slate-900 transition-colors duration-200 dark:bg-[#03091E] dark:text-slate-100">
       {/* 1. TOP NAVIGATION BAR */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#040C24]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-18 max-w-[1360px] items-center justify-between gap-6 px-4 sm:px-6">
+        <div className="mx-auto flex h-18 max-w-[1360px] items-center justify-between gap-4 px-4 sm:gap-6 sm:px-6">
           {/* Brand Logo */}
-          <a href="#top" className="focus-visible:outline-none">
+          <button
+            type="button"
+            onClick={() => scrollToSection('top')}
+            className="shrink-0 cursor-pointer focus-visible:outline-none"
+          >
             <BkLogo size={34} lightText />
-          </a>
+          </button>
 
-          {/* Center Navigation Links (Matching Mockup with Chevron Dropdowns) */}
-          <nav className="hidden items-center gap-7 text-sm font-medium text-slate-200 lg:flex">
-            <a
-              href="#top"
-              className="relative text-white after:absolute after:-bottom-2 after:left-0 after:h-0.5 after:w-full after:bg-[#0066FF]"
+          {/* Center Navigation Links */}
+          <nav className="hidden items-center gap-5 text-sm font-medium text-slate-200 lg:flex">
+            <button
+              type="button"
+              onClick={() => scrollToSection('top')}
+              className="relative cursor-pointer whitespace-nowrap shrink-0 text-white after:absolute after:-bottom-2 after:left-0 after:h-0.5 after:w-full after:bg-[#0066FF]"
             >
               Home
-            </a>
-
-            <button
-              type="button"
-              onClick={() => setActiveModal('features')}
-              className="inline-flex items-center gap-1 transition-colors hover:text-white"
-            >
-              <span>Features</span>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveModal('solutions')}
-              className="inline-flex items-center gap-1 transition-colors hover:text-white"
-            >
-              <span>Solutions</span>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-            </button>
+            {hp.navLinks.features && (
+              <button
+                type="button"
+                onClick={() => setActiveModal('features')}
+                className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors hover:text-white"
+              >
+                <span>Features</span>
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setActiveModal('pricing')}
-              className="transition-colors hover:text-white"
-            >
-              Pricing
-            </button>
+            {hp.navLinks.solutions && (
+              <button
+                type="button"
+                onClick={() => setActiveModal('solutions')}
+                className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors hover:text-white"
+              >
+                <span>Solutions</span>
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setActiveModal('resources')}
-              className="inline-flex items-center gap-1 transition-colors hover:text-white"
-            >
-              <span>Resources</span>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-            </button>
+            {hp.navLinks.pricing && (
+              <button
+                type="button"
+                onClick={() => scrollToSection('pricing')}
+                className="cursor-pointer whitespace-nowrap shrink-0 transition-colors hover:text-white"
+              >
+                Pricing
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setActiveModal('about')}
-              className="transition-colors hover:text-white"
-            >
-              About
-            </button>
+            {hp.navLinks.faq && hp.sections.showFaqSection && (
+              <button
+                type="button"
+                onClick={() => scrollToSection('faq')}
+                className="cursor-pointer whitespace-nowrap shrink-0 transition-colors hover:text-white"
+              >
+                FAQ
+              </button>
+            )}
+
+            {hp.navLinks.resources && (
+              <button
+                type="button"
+                onClick={() => setActiveModal('resources')}
+                className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors hover:text-white"
+              >
+                <span>Resources</span>
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+            )}
+
+            {hp.navLinks.about && (
+              <button
+                type="button"
+                onClick={() => setActiveModal('about')}
+                className="whitespace-nowrap shrink-0 transition-colors hover:text-white"
+              >
+                About
+              </button>
+            )}
           </nav>
 
           {/* Right Action Controls */}
@@ -331,30 +380,34 @@ export function LandingPage({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => openAuth('signin')}
-                className="hidden rounded-xl border border-white/25 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/10 sm:inline-flex whitespace-nowrap"
-              >
-                Sign In
-              </button>
+              hp.navLinks.signInButton && (
+                <button
+                  type="button"
+                  onClick={() => openAuth('signin')}
+                  className="hidden rounded-xl border border-white/25 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/10 sm:inline-flex whitespace-nowrap"
+                >
+                  Sign In
+                </button>
+              )
             )}
 
             {/* Primary CTA: "Get Started Free ➔" */}
-            <button
-              type="button"
-              onClick={() => {
-                if (user) {
-                  onEnterDashboard('upload');
-                } else {
-                  openAuth('signup');
-                }
-              }}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-bold text-white shadow-lg shadow-[#0066FF]/35 transition-all hover:bg-[#0052D6] sm:px-5 sm:py-2.5 whitespace-nowrap"
-            >
-              <span>Get Started Free</span>
-              <ArrowRight className="h-3.5 w-3.5 stroke-[2.5]" />
-            </button>
+            {hp.navLinks.getStartedButton && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (user) {
+                    onEnterDashboard('upload');
+                  } else {
+                    openAuth('signup');
+                  }
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-4 py-2 text-xs font-bold text-white shadow-lg shadow-[#0066FF]/35 transition-all hover:bg-[#0052D6] sm:px-5 sm:py-2.5 whitespace-nowrap"
+              >
+                <span>{user ? 'Open Dashboard' : 'Get Started Free'}</span>
+                <ArrowRight className="h-3.5 w-3.5 stroke-[2.5]" />
+              </button>
+            )}
 
             {/* Mobile Hamburger Toggle */}
             <button
@@ -371,58 +424,90 @@ export function LandingPage({
         {mobileNavOpen && (
           <div className="border-t border-white/10 bg-[#050F2C] px-5 py-4 lg:hidden">
             <div className="flex flex-col gap-3 text-sm font-medium text-slate-200">
-              <a href="#top" onClick={() => setMobileNavOpen(false)} className="py-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  scrollToSection('top');
+                }}
+                className="py-1 text-left cursor-pointer"
+              >
                 Home
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  setActiveModal('features');
-                }}
-                className="flex items-center justify-between py-1 text-left"
-              >
-                <span>Features</span>
-                <ChevronDown className="h-3.5 w-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  setActiveModal('solutions');
-                }}
-                className="flex items-center justify-between py-1 text-left"
-              >
-                <span>Solutions</span>
-                <ChevronDown className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  setActiveModal('pricing');
-                }}
-                className="py-1 text-left"
-              >
-                Pricing
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  setActiveModal('about');
-                }}
-                className="py-1 text-left"
-              >
-                About
-              </button>
-              <a
-                href="/ws-admin/"
-                onClick={() => setMobileNavOpen(false)}
-                className="py-1 text-[#00A3FF]"
-              >
-                Workshop CMS Admin
-              </a>
+              {hp.navLinks.features && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setActiveModal('features');
+                  }}
+                  className="flex items-center justify-between py-1 text-left"
+                >
+                  <span>Features</span>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {hp.navLinks.solutions && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setActiveModal('solutions');
+                  }}
+                  className="flex items-center justify-between py-1 text-left"
+                >
+                  <span>Solutions</span>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {hp.navLinks.pricing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    scrollToSection('pricing');
+                  }}
+                  className="py-1 text-left cursor-pointer"
+                >
+                  Pricing
+                </button>
+              )}
+              {hp.navLinks.faq && hp.sections.showFaqSection && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    scrollToSection('faq');
+                  }}
+                  className="py-1 text-left cursor-pointer"
+                >
+                  FAQ
+                </button>
+              )}
+              {hp.navLinks.about && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setActiveModal('about');
+                  }}
+                  className="py-1 text-left"
+                >
+                  About
+                </button>
+              )}
+              {!user && hp.navLinks.signInButton && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    openAuth('signin');
+                  }}
+                  className="mt-1 rounded-xl border border-white/20 px-4 py-2 text-center text-xs font-semibold text-white"
+                >
+                  Sign In
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -433,10 +518,20 @@ export function LandingPage({
         id="top"
         className="relative overflow-hidden bg-gradient-to-br from-[#040C24] via-[#071848] to-[#0A246A] pb-24 pt-14 text-white sm:pb-28 sm:pt-18 lg:min-h-[700px] lg:pt-20"
       >
-        {/* Subtle Ambient Cosmic Glows */}
+        {/* Subtle Animated Architectural Grid */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -left-20 top-12 h-96 w-96 rounded-full bg-[#0066FF]/20 blur-[120px]"
+          className="animate-grid-drift pointer-events-none absolute -inset-12 opacity-20"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, rgba(56, 189, 248, 0.2) 1px, transparent 1px), linear-gradient(to bottom, rgba(56, 189, 248, 0.2) 1px, transparent 1px)',
+            backgroundSize: '32px 32px',
+          }}
+        />
+        {/* Ambient Optical Glows */}
+        <div
+          aria-hidden="true"
+          className="animate-ambient-float pointer-events-none absolute -left-20 top-12 h-96 w-96 rounded-full bg-[#0066FF]/25 blur-[120px]"
         />
         <div
           aria-hidden="true"
@@ -445,34 +540,38 @@ export function LandingPage({
 
         <div className="relative mx-auto grid max-w-[1360px] grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-12">
           {/* Hero Left Column: Headline, Subtitle, CTAs & 3 Trust Metrics */}
-          <div className="lg:col-span-6">
-            {/* Top Pill Badge: "⚡ AI-Powered Document Intelligence" */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#00A3FF]/40 bg-[#0B2252]/80 px-3.5 py-1 text-xs font-semibold text-[#38BDF8] shadow-[0_0_15px_rgba(0,163,255,0.25)] backdrop-blur-md">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-6"
+          >
+            {/* Clean Typographic Eyebrow */}
+            <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-[#38BDF8]">
               <Zap className="h-3.5 w-3.5 text-[#00E5FF]" />
-              <span>AI-Powered Document Intelligence</span>
+              <span>{hp.badgeText}</span>
             </div>
 
-            {/* Main Headline: "BK ScanAI" */}
+            {/* Main Headline */}
             <h1 className="mt-4 font-display text-[clamp(2.75rem,5.5vw,4.5rem)] font-extrabold leading-[1.04] tracking-tight text-white">
-              BK{' '}
+              {hp.heroHeadline}{' '}
               <span className="italic bg-gradient-to-r from-[#2E88FF] to-[#00D2FF] bg-clip-text text-transparent">
-                ScanAI
+                {hp.heroAccentWord}
               </span>
             </h1>
 
-            {/* Sub-headline: "Extract. Validate. Compare. Search." */}
+            {/* Sub-headline */}
             <div className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl">
-              Extract. Validate.{' '}
-              <span className="text-[#00D2FF]">Compare. Search.</span>
+              {hp.heroSubheadline}{' '}
+              <span className="text-[#00D2FF]">{hp.heroAccentSubheadline}</span>
             </div>
 
             {/* Description Copy */}
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-              The most advanced AI-powered platform to process, analyze and verify your business
-              documents with unmatched accuracy and efficiency.
+              {effectiveDescription}
             </p>
 
-            {/* Dual CTAs: "🚀 Start for Free ➔" & "▶ Watch Demo" */}
+            {/* Dual CTAs */}
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <button
                 type="button"
@@ -486,7 +585,7 @@ export function LandingPage({
                 className="group inline-flex items-center gap-2.5 rounded-xl bg-[#0066FF] px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-[#0066FF]/35 transition-all hover:bg-[#0052D6]"
               >
                 <Rocket className="h-4 w-4" />
-                <span>Start for Free</span>
+                <span>{hp.primaryCtaText}</span>
                 <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
               </button>
 
@@ -496,266 +595,275 @@ export function LandingPage({
                 className="inline-flex items-center gap-2.5 rounded-xl border border-white/20 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/15"
               >
                 <Play className="h-4 w-4 text-[#00E5FF] fill-[#00E5FF]" />
-                <span>Watch Demo</span>
+                <span>{hp.secondaryCtaText}</span>
               </button>
             </div>
 
-            {/* 3 Trust Metrics Directly Below CTAs (Matching Mockup) */}
-            <div className="mt-10 flex flex-wrap items-center gap-8 border-t border-white/10 pt-7">
-              {/* 1. 99.9% Accuracy */}
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0066FF]/20 text-[#38BDF8]">
-                  <ShieldCheck className="h-5 w-5" />
+            {/* 3 Trust Metrics Directly Below CTAs */}
+            {hp.sections.showHeroStats && (
+              <div className="mt-10 flex flex-wrap items-center gap-8 border-t border-white/10 pt-7">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0066FF]/20 text-[#38BDF8]">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="font-display text-lg font-bold tabular-nums text-white">99.9%</div>
+                    <div className="text-xs text-slate-300">Accuracy</div>
+                  </div>
                 </div>
-                <div>
-                  <div className="font-display text-lg font-bold tabular-nums text-white">99.9%</div>
-                  <div className="text-xs text-slate-300">Accuracy</div>
+
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0066FF]/20 text-[#38BDF8]">
+                    <Flame className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="font-display text-lg font-bold tabular-nums text-white">10x</div>
+                    <div className="text-xs text-slate-300">Faster Processing</div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0066FF]/20 text-[#38BDF8]">
+                    <Lock className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="font-display text-lg font-bold text-white">Enterprise-Grade</div>
+                    <div className="text-xs text-slate-300">Security</div>
+                  </div>
                 </div>
               </div>
+            )}
+          </motion.div>
 
-              {/* 2. 10x Faster Processing */}
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0066FF]/20 text-[#38BDF8]">
-                  <Flame className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="font-display text-lg font-bold tabular-nums text-white">10x</div>
-                  <div className="text-xs text-slate-300">Faster Processing</div>
-                </div>
-              </div>
-
-              {/* 3. Enterprise-Grade Security */}
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0066FF]/20 text-[#38BDF8]">
-                  <Lock className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="font-display text-lg font-bold text-white">Enterprise-Grade</div>
-                  <div className="text-xs text-slate-300">Security</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Hero Right Column: 3D Holographic Scanning Stage */}
-          <div className="lg:col-span-6">
+          {/* Hero Right Column: Interactive 3D Holographic Scanning Stage */}
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-6"
+          >
             <HeroScannerStage lang={lang} />
-          </div>
+          </motion.div>
         </div>
       </section>
 
       {/* 3. TRUSTED BY LEADING ORGANIZATIONS STRIP */}
-      <PartnerLogosStrip />
+      {hp.sections.showPartnerLogos && <PartnerLogosStrip />}
 
       {/* 4. COMPLETE DOCUMENT INTELLIGENCE SOLUTION (6 Interlinked Steps) */}
-      <section id="features" className="mx-auto max-w-[1360px] px-4 py-20 sm:px-6 sm:py-24">
-        {/* Top Badge & Section Heading */}
-        <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-xs font-semibold text-[#0066FF] dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-sky-400">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Powerful Features</span>
+      {hp.sections.showWorkflowSteps && (
+        <section id="features" className="mx-auto max-w-[1360px] px-4 py-16 sm:px-6 sm:py-20">
+          <div className="text-center">
+            <div className="text-xs font-semibold tracking-wide text-[#0066FF] dark:text-sky-400">
+              End-to-End Pipeline
+            </div>
+
+            <h2 className="mt-2 font-display text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl [text-wrap:balance]">
+              Complete <span className="text-[#0066FF]">Document Intelligence</span> Solution
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 sm:text-base">
+              From raw scans and blurry files to verified spreadsheets, DOCX, and structured decisions.
+            </p>
           </div>
 
-          <h2 className="mt-3 font-display text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl">
-            Complete <span className="text-[#0066FF]">Document Intelligence</span> Solution
-          </h2>
-
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 sm:text-base">
-            From documents to decisions — automated, accurate and intelligent.
-          </p>
-        </div>
-
-        {/* 6 Connected Steps with Number Badges and Arrow Connectors */}
-        <div className="mt-14 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
-          {workflowSteps.map((step, idx) => {
-            const Icon = step.icon;
-            return (
-              <div key={step.num} className="relative flex flex-col items-center">
-                {/* Step Card */}
-                <button
-                  type="button"
-                  onClick={() => onEnterDashboard(step.tab)}
-                  className="group relative flex h-full w-full flex-col items-center rounded-2xl border border-slate-200/90 bg-white p-5 text-center shadow-xs transition-all duration-150 hover:-translate-y-1 hover:border-[#0066FF] hover:shadow-lg dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-500"
-                >
-                  {/* Circular Step Number Bubble on top */}
-                  <span className="mb-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#0066FF] font-mono text-xs font-bold text-white shadow-xs">
-                    {step.num}
-                  </span>
-
-                  {/* Soft Blue Icon Container */}
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EBF3FF] text-[#0066FF] transition-colors group-hover:bg-[#0066FF] group-hover:text-white dark:bg-blue-950/70 dark:text-sky-400">
-                    <Icon className="h-7 w-7 stroke-[2]" />
-                  </div>
-
-                  {/* Title */}
-                  <h3 className="mt-4 font-display text-sm font-bold text-slate-900 dark:text-white">
-                    {step.title}
-                  </h3>
-
-                  {/* Description */}
-                  <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                    {step.desc}
-                  </p>
-                </button>
-
-                {/* Right Arrow Connector (for desktop layout between cards) */}
-                {idx < workflowSteps.length - 1 && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -right-3 top-1/2 z-10 hidden -translate-y-1/2 text-slate-300 dark:text-slate-700 lg:block"
+          <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+            {workflowSteps.map((step, idx) => {
+              const Icon = step.icon;
+              return (
+                <div key={step.num} className="relative flex flex-col items-center">
+                  <button
+                    type="button"
+                    onClick={() => onEnterDashboard(step.tab)}
+                    className="group relative flex h-full w-full flex-col items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-5 text-center shadow-xs transition-all duration-150 hover:-translate-y-1 hover:border-[#0066FF] hover:shadow-lg dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-500"
                   >
-                    <ArrowRight className="h-4 w-4 stroke-[2]" />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+                    <div className="flex flex-col items-center">
+                      <span className="mb-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#0066FF] font-mono text-xs font-bold tabular-nums text-white shadow-xs">
+                        0{step.num}
+                      </span>
 
-      {/* Dynamic Vertical Feature Slideshow Showcase (Up/Down Motion) */}
-      <VerticalFeatureShowcase onSelectTab={onEnterDashboard} />
+                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EBF3FF] text-[#0066FF] transition-colors group-hover:bg-[#0066FF] group-hover:text-white dark:bg-blue-950/70 dark:text-sky-400">
+                        <Icon className="h-7 w-7 stroke-[2]" />
+                      </div>
 
-      {/* 5. SPLIT SECTION: INTUITIVE DASHBOARD (LEFT) & BUILT FOR PERFORMANCE (RIGHT) */}
+                      <h3 className="mt-4 font-display text-sm font-bold text-slate-900 dark:text-white">
+                        {step.title}
+                      </h3>
+
+                      <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                        {step.desc}
+                      </p>
+                    </div>
+
+                    <span className="mt-4 inline-flex items-center gap-1 text-[11px] font-bold text-[#0066FF] opacity-80 transition-opacity group-hover:opacity-100 dark:text-sky-400">
+                      <span>Open tool</span>
+                      <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                    </span>
+                  </button>
+
+                  {idx < workflowSteps.length - 1 && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-3 top-1/2 z-10 hidden -translate-y-1/2 text-slate-300 dark:text-slate-700 lg:block"
+                    >
+                      <ArrowRight className="h-4 w-4 stroke-[2]" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 4B. INTERACTIVE BK DATA ENTRY RECOVERY & RECONSTRUCTION LAB */}
+      <InteractiveDataEntryPreview lang={lang} onSelectTab={onEnterDashboard} />
+
+      {/* 4C. UNIVERSAL FORMAT PROCESSING MATRIX & ENGINE COMPARISON */}
+      <DocumentProcessingMatrix onSelectTab={onEnterDashboard} />
+
+      {/* Dynamic Vertical Feature Slideshow Showcase */}
+      {hp.sections.showFeatureShowcase && <VerticalFeatureShowcase onSelectTab={onEnterDashboard} />}
+
+      {/* 5. INTERACTIVE WORKSPACE PREVIEW & PERFORMANCE HIGHLIGHTS */}
+      {hp.sections.showDashboardPreview && (
       <section
         id="dashboard-preview"
         className="border-y border-slate-200/90 bg-[#F4F8FD] py-20 dark:border-slate-800/80 dark:bg-[#020718] sm:py-24"
       >
         <div className="mx-auto grid max-w-[1360px] grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-12">
-          {/* Left Column: Intuitive Dashboard Mockup (Matching Reference Image) */}
+          {/* Left Column: Interactive Live Dashboard Preview */}
           <div className="relative lg:col-span-7">
-            {/* Top Pill Badge: "🖥️ Intuitive Dashboard" */}
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-[#0066FF] px-4 py-1 text-xs font-bold text-white shadow-md shadow-[#0066FF]/30">
-              <Sliders className="h-3.5 w-3.5" />
-              <span>Intuitive Dashboard</span>
+            <div className="mb-3 text-xs font-semibold tracking-wide text-[#0066FF] dark:text-sky-400">
+              Interactive Workspace Preview · Click tabs to explore
             </div>
 
-            {/* Dashboard Container */}
-            <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-950">
+            <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-950">
               <div className="grid grid-cols-1 md:grid-cols-12">
-                {/* Mini Sidebar on Left */}
-                <div className="hidden flex-col justify-between bg-[#071333] p-4 text-xs text-slate-300 md:col-span-4 md:flex">
+                {/* Interactive Mini Sidebar */}
+                <div className="flex flex-col justify-between bg-[#071333] p-4 text-xs text-slate-300 md:col-span-4">
                   <div className="space-y-4">
-                    {/* Brand */}
-                    <div className="flex items-center justify-between text-white font-bold pb-2 border-b border-white/10">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-2 font-bold text-white">
                       <BkLogo size={24} lightText />
-                      <ChevronDown className="h-3 w-3 text-slate-400" />
                     </div>
 
-                    {/* Nav Items */}
-                    <div className="space-y-1">
-                      {[
-                        { label: 'Dashboard', active: true, icon: BarChart3 },
-                        { label: 'Upload Documents', icon: UploadCloud },
-                        { label: 'AI Extraction', hasSub: true, icon: ScanText },
-                        { label: 'Validation Center', icon: ShieldCheck },
-                        { label: 'Comparison', icon: GitCompare },
-                        { label: 'Search', icon: Search },
-                        { label: 'Analytics', icon: BarChart3 },
-                        { label: 'API & Integrations', icon: Server },
-                        { label: 'Settings', icon: Settings },
-                      ].map((item) => {
+                    <div className="grid grid-cols-2 gap-1 md:grid-cols-1">
+                      {(
+                        [
+                          { id: 'overview', label: 'Overview', icon: BarChart3 },
+                          { id: 'data_entry', label: 'BK Data Entry', icon: Keyboard },
+                          { id: 'cross_verify', label: 'Cross-Verify', icon: GitCompare },
+                          { id: 'analytics', label: 'Analytics', icon: ScanText },
+                        ] as const
+                      ).map((item) => {
                         const ItemIcon = item.icon;
+                        const active = previewTab === item.id;
                         return (
-                          <div
-                            key={item.label}
-                            className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 text-[11px] font-medium ${
-                              item.active
-                                ? 'bg-[#0066FF] text-white shadow-xs'
-                                : 'text-slate-300 hover:text-white'
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setPreviewTab(item.id)}
+                            className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                              active
+                                ? 'bg-[#0066FF] text-white'
+                                : 'text-slate-300 hover:bg-white/10 hover:text-white'
                             }`}
                           >
-                            <span className="flex items-center gap-2">
-                              <ItemIcon className="h-3.5 w-3.5" />
-                              <span className="truncate">{item.label}</span>
-                            </span>
-                            {item.hasSub && <ChevronDown className="h-3 w-3 text-slate-400" />}
-                          </div>
+                            <ItemIcon className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* Sidebar Bottom Cluster Node Status */}
-                  <div className="mt-6 flex items-center gap-2 border-t border-white/10 pt-3 text-[11px]">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400 font-bold">
+                  <div className="mt-6 hidden items-center gap-2 border-t border-white/10 pt-3 text-[11px] md:flex">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
                       <Server className="h-4 w-4" />
                     </div>
                     <div>
-                      <div className="font-semibold text-white">Enterprise Cluster</div>
-                      <div className="text-[10px] text-emerald-400">All Nodes Active · Cloud SQL</div>
+                      <div className="font-semibold text-white">Multi-Engine AI</div>
+                      <div className="text-[10px] text-emerald-400">Gemini 4 + Fallback</div>
                     </div>
                   </div>
                 </div>
 
-                {/* Dashboard Main Viewport */}
+                {/* Interactive Main Preview Viewport */}
                 <div className="space-y-4 p-5 md:col-span-8">
-                  {/* Search Bar + Quick Actions */}
                   <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
-                    <div className="flex flex-1 items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 text-xs text-slate-500 dark:bg-slate-900">
-                      <Search className="h-3.5 w-3.5" />
-                      <span>Q Search...</span>
+                    <div className="flex flex-1 items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 text-xs dark:bg-slate-900">
+                      <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <input
+                        type="text"
+                        value={previewSearch}
+                        onChange={(e) => setPreviewSearch(e.target.value)}
+                        placeholder="Filter preview records (e.g. INV, Freight, Metro)..."
+                        aria-label="Filter preview documents"
+                        className="w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none dark:text-slate-200"
+                      />
                     </div>
-                    <div className="flex items-center gap-1.5 text-slate-400">
-                      <button type="button" className="rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">
-                        <Filter className="h-3.5 w-3.5" />
-                      </button>
-                      <button type="button" className="rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">
-                        <Sliders className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onEnterDashboard(previewTab === 'overview' ? 'dashboard' : previewTab)}
+                      className="rounded-lg bg-[#0066FF]/10 px-2.5 py-1.5 text-[11px] font-bold text-[#0066FF] hover:bg-[#0066FF]/20 whitespace-nowrap shrink-0 dark:text-sky-400"
+                    >
+                      Open App
+                    </button>
                   </div>
 
-                  {/* Hub Header */}
                   <div>
                     <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                      Document Processing Hub
+                      {previewTab === 'overview'
+                        ? 'Document Processing Hub'
+                        : previewTab === 'data_entry'
+                          ? 'BK Data Entry · Reconstruction Queue'
+                          : previewTab === 'cross_verify'
+                            ? 'PDF ↔ Excel Ledger Audit'
+                            : 'Throughput & Confidence Telemetry'}
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Live multi-format pipeline status, verification metrics & throughput
+                      {previewTab === 'data_entry'
+                        ? 'Non-destructive image enhancement & multilingual human verification'
+                        : 'Live multi-format pipeline throughput and accuracy metrics'}
                     </p>
                   </div>
 
-                  {/* 4 Metric Cards (Total Docs, Success Rate, Avg Processing, Review Rate) */}
+                  {/* KPI Strip */}
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {/* Total Docs */}
-                    <div className="rounded-xl border border-slate-200/80 bg-white p-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+                    <div className="rounded-xl border border-slate-200/80 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
                       <div className="flex items-center gap-1.5 text-[#0066FF]">
-                        <FileText className="h-3.5 w-3.5" />
-                        <span className="text-[10px] text-slate-500">Total Documents</span>
+                        <FileText className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate text-[10px] text-slate-500">Documents</span>
                       </div>
                       <div className="mt-1 font-display text-sm font-bold tabular-nums text-slate-900 dark:text-white">
                         {totalDocs.toLocaleString()}
                       </div>
                     </div>
 
-                    {/* Success Rate */}
-                    <div className="rounded-xl border border-slate-200/80 bg-white p-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+                    <div className="rounded-xl border border-slate-200/80 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
                       <div className="flex items-center gap-1.5 text-[#10B981]">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span className="text-[10px] text-slate-500">Success Rate</span>
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate text-[10px] text-slate-500">Accuracy</span>
                       </div>
                       <div className="mt-1 font-display text-sm font-bold tabular-nums text-[#10B981]">
                         {successRate}%
                       </div>
                     </div>
 
-                    {/* Avg Processing */}
-                    <div className="rounded-xl border border-slate-200/80 bg-white p-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+                    <div className="rounded-xl border border-slate-200/80 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
                       <div className="flex items-center gap-1.5 text-[#F59E0B]">
-                        <Clock className="h-3.5 w-3.5" />
-                        <span className="text-[10px] text-slate-500">Avg Processing</span>
+                        <Clock className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate text-[10px] text-slate-500">Avg Latency</span>
                       </div>
                       <div className="mt-1 font-display text-sm font-bold tabular-nums text-slate-900 dark:text-white">
                         {avgProcessing}s
                       </div>
                     </div>
 
-                    {/* Review Rate */}
-                    <div className="rounded-xl border border-slate-200/80 bg-white p-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+                    <div className="rounded-xl border border-slate-200/80 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
                       <div className="flex items-center gap-1.5 text-[#EF4444]">
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                        <span className="text-[10px] text-slate-500">Review Rate</span>
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate text-[10px] text-slate-500">Review Rate</span>
                       </div>
                       <div className="mt-1 font-display text-sm font-bold tabular-nums text-[#EF4444]">
                         {reviewRate}%
@@ -763,37 +871,53 @@ export function LandingPage({
                     </div>
                   </div>
 
-                  {/* Bottom Split: Processing Trend & Format Donut Chart */}
+                  {/* Interactive Trend Chart & Breakdown / Live Sample Rows */}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                    {/* Processing Trend Line Chart */}
                     <div className="rounded-xl border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 sm:col-span-7">
-                      <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
-                        Processing Trend
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                        <span>
+                          {previewTab === 'data_entry'
+                            ? 'OCR Confidence Recovery Curve'
+                            : 'Processing Throughput Trend'}
+                        </span>
+                        <span className="font-mono text-[10px] text-[#0066FF] tabular-nums">+24%</span>
                       </div>
-                      <svg viewBox="0 0 280 100" className="mt-2 h-24 w-full" aria-hidden="true">
-                        {[20, 50, 80].map((y) => (
+                      <svg viewBox="0 0 280 96" className="mt-2 h-24 w-full" aria-hidden="true">
+                        {[20, 48, 76].map((y) => (
                           <line
                             key={y}
-                            x1="20"
+                            x1="12"
                             y1={y}
-                            x2="280"
+                            x2="274"
                             y2={y}
                             stroke="currentColor"
                             className="text-slate-100 dark:text-slate-800"
                             strokeWidth="1"
                           />
                         ))}
-                        {/* Blue Curve */}
-                        <path
-                          d="M 25 80 C 60 75, 90 55, 130 60 C 170 65, 200 35, 240 38 C 260 40, 275 22, 280 18"
+                        <motion.path
+                          key={previewTab}
+                          d={
+                            previewTab === 'data_entry'
+                              ? 'M 15 78 C 55 62, 95 44, 138 36 C 180 28, 225 20, 272 14'
+                              : previewTab === 'cross_verify'
+                                ? 'M 15 72 C 60 68, 90 58, 138 42 C 185 26, 230 28, 272 18'
+                                : 'M 15 80 C 60 72, 95 52, 138 56 C 180 60, 215 30, 272 16'
+                          }
+                          initial={{ pathLength: 0 }}
+                          animate={{ pathLength: 1 }}
+                          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
                           fill="none"
                           stroke="#0066FF"
                           strokeWidth="2.5"
                           strokeLinecap="round"
                         />
-                        {/* Green Curve */}
-                        <path
-                          d="M 25 90 C 60 85, 90 70, 130 72 C 170 74, 200 50, 240 52 C 260 54, 275 38, 280 32"
+                        <motion.path
+                          key={`${previewTab}-sec`}
+                          d="M 15 86 C 65 80, 105 68, 145 70 C 190 72, 220 46, 272 30"
+                          initial={{ pathLength: 0 }}
+                          animate={{ pathLength: 1 }}
+                          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
                           fill="none"
                           stroke="#10B981"
                           strokeWidth="2"
@@ -802,120 +926,78 @@ export function LandingPage({
                       </svg>
                     </div>
 
-                    {/* Format Donut Breakdown */}
                     <div className="rounded-xl border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 sm:col-span-5">
-                      <div className="flex items-center gap-3">
-                        {/* Donut Circle */}
-                        <div className="relative flex h-18 w-18 shrink-0 items-center justify-center">
-                          <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90">
-                            <circle cx="18" cy="18" r="14" fill="none" stroke="#E2E8F0" strokeWidth="4" />
-                            <circle
-                              cx="18"
-                              cy="18"
-                              r="14"
-                              fill="none"
-                              stroke="#0066FF"
-                              strokeWidth="4"
-                              strokeDasharray="42.5 100"
-                            />
-                            <circle
-                              cx="18"
-                              cy="18"
-                              r="14"
-                              fill="none"
-                              stroke="#00D2FF"
-                              strokeWidth="4"
-                              strokeDasharray="28.8 100"
-                              strokeDashoffset="-42.5"
-                            />
-                            <circle
-                              cx="18"
-                              cy="18"
-                              r="14"
-                              fill="none"
-                              stroke="#10B981"
-                              strokeWidth="4"
-                              strokeDasharray="16.2 100"
-                              strokeDashoffset="-71.3"
-                            />
-                          </svg>
-                          <div className="absolute text-center">
-                            <div className="font-mono text-[10px] font-bold text-slate-800 dark:text-white">
-                              48.2K
-                            </div>
-                            <div className="text-[8px] text-slate-400">Total</div>
-                          </div>
-                        </div>
-
-                        {/* Legend */}
-                        <div className="space-y-1 text-[10px]">
-                          <div className="flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-[#0066FF]" />
-                            <span className="text-slate-600 dark:text-slate-400">PDF: 42.5%</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-[#00D2FF]" />
-                            <span className="text-slate-600 dark:text-slate-400">Images: 28.8%</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-                            <span className="text-slate-600 dark:text-slate-400">Excel: 16.2%</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
-                            <span className="text-slate-600 dark:text-slate-400">CSV: 8.5%</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-[#EF4444]" />
-                            <span className="text-slate-600 dark:text-slate-400">Others: 3.0%</span>
-                          </div>
-                        </div>
+                      <div className="mb-2 text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                        Recent Queue Activity
+                      </div>
+                      <div className="space-y-1.5 text-[10px]">
+                        {(documents.length > 0
+                          ? documents
+                              .filter((d) =>
+                                !previewSearch.trim()
+                                  ? true
+                                  : d.filename.toLowerCase().includes(previewSearch.toLowerCase())
+                              )
+                              .slice(0, 3)
+                              .map((d) => ({
+                                id: d.id,
+                                label: d.filename,
+                                meta: `${d.fileType} · ${d.status}`,
+                                docRef: d as DocumentRecord | null,
+                              }))
+                          : [
+                              { id: 's1', label: 'INV-2026-0842.pdf', meta: 'Verified · 99.9%', docRef: null },
+                              { id: 's2', label: 'Dhaka_Voucher_BN.png', meta: 'BK Data Entry · 99.4%', docRef: null },
+                              { id: 's3', label: 'Freight_Ledger.xlsx', meta: 'Matched · 100%', docRef: null },
+                            ].filter((r) =>
+                              !previewSearch.trim()
+                                ? true
+                                : r.label.toLowerCase().includes(previewSearch.toLowerCase())
+                            )
+                        ).map((row) => (
+                          <button
+                            key={row.id}
+                            type="button"
+                            onClick={() =>
+                              row.docRef ? onInspectDocument(row.docRef) : onEnterDashboard(previewTab === 'overview' ? 'documents' : previewTab)
+                            }
+                            className="flex w-full items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 text-left transition-colors hover:bg-blue-50 dark:bg-slate-800/70 dark:hover:bg-slate-800"
+                          >
+                            <span className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                              {row.label}
+                            </span>
+                            <span className="ml-2 shrink-0 font-mono text-[9px] text-[#0066FF] dark:text-sky-400">
+                              {row.meta}
+                            </span>
+                          </button>
+                        ))}
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
-
-            {/* Floating 3D foreground paper document & chart columns (Like the image) */}
-            <div className="pointer-events-none absolute -bottom-6 -left-6 z-20 hidden sm:flex items-end gap-2">
-              <div className="flex items-center gap-1.5 rounded-2xl border border-white/80 bg-white p-3 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#0066FF] dark:bg-blue-950/60 dark:text-sky-400">
-                  <BarChart3 className="h-6 w-6" />
-                </div>
-                <div className="pr-2">
-                  <div className="text-[10px] text-slate-400">Automated Audit</div>
-                  <div className="font-display text-xs font-bold text-slate-900 dark:text-white">
-                    Verified 100%
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
 
-          {/* Right Column: "Built for Performance, Designed for Scale" (Matching Mockup) */}
+          {/* Right Column: "Built for Performance, Designed for Scale" */}
           <div className="lg:col-span-5">
-            {/* Pill Badge: "🛡️ Why Choose BK ScanAI?" */}
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3.5 py-1 text-xs font-semibold text-[#0066FF] dark:border-sky-900/60 dark:bg-sky-950/60 dark:text-sky-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Why Choose BK ScanAI?</span>
+            <div className="text-xs font-semibold tracking-wide text-[#0066FF] dark:text-sky-300">
+              Why Choose BK ScanAI
             </div>
 
-            {/* Headline */}
-            <h2 className="mt-4 font-display text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl [text-wrap:balance]">
+            <h2 className="mt-2 font-display text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl [text-wrap:balance]">
               Built for Performance,{' '}
               <span className="text-[#0066FF]">Designed for Scale</span>
             </h2>
 
-            {/* 6 Checked Items (Exact copy from mockup image) */}
-            <ul className="mt-8 space-y-3.5 text-sm font-medium text-slate-700 dark:text-slate-200 sm:text-base">
+            <ul className="mt-7 space-y-3.5 text-sm font-medium text-slate-700 dark:text-slate-200 sm:text-base">
               {[
-                'Ultra-High Accuracy with Advanced AI',
-                'Support for 1000+ Pages PDF',
-                'Multi-Format Processing (PDF, Images, Excel, CSV)',
-                'Smart Validation & Error Detection',
-                'Secure & Scalable Architecture',
-                'Easy Integration via REST API',
+                'Ultra-High Accuracy with Multimodal Vision AI',
+                'Support for 1,000+ Page Chunked PDFs',
+                'BK Data Entry with Non-Destructive Blur Recovery',
+                'Smart Math Validation & Duplicate Detection',
+                'Multilingual Support (English, Bengali, Arabic, Hindi)',
+                'Export to DOCX, XLSX, Unicode PDF, JSON & TXT',
               ].map((item) => (
                 <li key={item} className="flex items-center gap-3">
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0066FF] text-white">
@@ -926,35 +1008,35 @@ export function LandingPage({
               ))}
             </ul>
 
-            {/* Solid Blue Button: "Explore All Features ➔" */}
             <div className="mt-8">
               <button
                 type="button"
                 onClick={() => onEnterDashboard('dashboard')}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-6 py-3.5 text-sm font-bold text-white shadow-xl shadow-[#0066FF]/30 transition-all hover:bg-[#0052D6]"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0066FF] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#0066FF]/30 transition-all hover:bg-[#0052D6] whitespace-nowrap"
               >
-                <span>Explore All Features</span>
+                <span>Explore Full Workspace</span>
                 <ArrowRight className="h-4 w-4 stroke-[2.5]" />
               </button>
             </div>
           </div>
         </div>
       </section>
+      )}
 
       {/* Interactive ROI & Efficiency Calculator */}
-      <RoiEfficiencyCalculator onSelectTab={onEnterDashboard} />
+      {hp.sections.showRoiCalculator && <RoiEfficiencyCalculator onSelectTab={onEnterDashboard} />}
 
       {/* 6. "POWERING A SMARTER DIGITAL WORKPLACE" (4 Cards Grid) */}
+      {hp.sections.showUseCases && (
       <section id="solutions" className="mx-auto max-w-[1360px] px-4 py-20 sm:px-6 sm:py-24">
         {/* Top Badge, Headline & "Discover Use Cases ➔" Button */}
         <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-xs font-semibold text-[#0066FF] dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-sky-400">
-              <Layers className="h-3.5 w-3.5" />
-              <span>For Every Business Need</span>
+            <div className="text-xs font-semibold tracking-wide text-[#0066FF] dark:text-sky-400">
+              Industry Solutions
             </div>
 
-            <h2 className="mt-3 font-display text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+            <h2 className="mt-2 font-display text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl [text-wrap:balance]">
               Powering a Smarter <span className="text-[#0066FF]">Digital Workplace</span>
             </h2>
 
@@ -995,38 +1077,71 @@ export function LandingPage({
                 />
               </div>
 
-              {/* Title & Description */}
-              <div className="flex flex-1 flex-col p-5">
-                <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                  {uc.title}
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  {uc.desc}
-                </p>
+              {/* Title, Description & Action Footer */}
+              <div className="flex flex-1 flex-col justify-between p-5">
+                <div>
+                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                    {uc.title}
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    {uc.desc}
+                  </p>
+                </div>
+                <div className="mt-4 flex items-center gap-1.5 text-xs font-bold text-[#0066FF] dark:text-sky-400">
+                  <span>Launch workflow</span>
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                </div>
               </div>
             </button>
           ))}
         </div>
       </section>
+      )}
 
       {/* Dedicated Homepage Subscription Pricing Matrix */}
+      {hp.sections.showPricingSection && (
       <section id="pricing" className="mx-auto max-w-[1360px] px-4 py-20 sm:px-6 sm:py-24">
         <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-xs font-semibold text-[#0066FF] dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-sky-400">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Transparent Subscription Plans</span>
+          <div className="text-xs font-semibold tracking-wide text-[#0066FF] dark:text-sky-400">
+            Transparent Licensing
           </div>
 
-          <h2 className="mt-3 font-display text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+          <h2 className="mt-2 font-display text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl [text-wrap:balance]">
             Activate Your <span className="text-[#0066FF]">Document Intelligence</span> License
           </h2>
 
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 sm:text-base">
             Instant activation inside your workspace dashboard with live document quotas and Cloud SQL persistence.
           </p>
+
+          {/* Monthly / Yearly Toggle */}
+          <div className="mt-6 inline-flex items-center rounded-xl border border-slate-200 bg-white p-1 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <button
+              type="button"
+              onClick={() => setBillingCycle('monthly')}
+              className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-colors ${
+                billingCycle === 'monthly'
+                  ? 'bg-[#0066FF] text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              Monthly Billing
+            </button>
+            <button
+              type="button"
+              onClick={() => setBillingCycle('annual')}
+              className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-colors ${
+                billingCycle === 'annual'
+                  ? 'bg-[#0066FF] text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              Yearly Billing (Save up to 34%)
+            </button>
+          </div>
         </div>
 
-        <div className="mt-14 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {/* 1. Starter Plan */}
           <div className="flex flex-col justify-between rounded-3xl border border-slate-200/90 bg-white p-7 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <div>
@@ -1034,7 +1149,7 @@ export function LandingPage({
                 <span className="font-display text-lg font-bold text-slate-900 dark:text-white">
                   Starter Pilot
                 </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   Free Pilot
                 </span>
               </div>
@@ -1043,13 +1158,15 @@ export function LandingPage({
               </p>
               <div className="mt-6 flex items-baseline gap-1 border-b border-slate-100 pb-6 dark:border-slate-800">
                 <span className="font-display text-4xl font-black text-slate-900 dark:text-white">
-                  $0
+                  ${pricing.starterMonthly}
                 </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">/ month</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {billingCycle === 'annual' ? '/ month (billed yearly)' : '/ month'}
+                </span>
               </div>
               <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 p-2.5 text-xs font-semibold text-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
                 <Zap className="h-4 w-4 text-[#0066FF]" />
-                <span>500 documents / month</span>
+                <span>{pricing.starterDocs.toLocaleString()} documents / month</span>
               </div>
               <ul className="mt-6 space-y-3 text-xs text-slate-600 dark:text-slate-300">
                 <li className="flex items-start gap-2.5">
@@ -1082,16 +1199,13 @@ export function LandingPage({
 
           {/* 2. Professional Plan (Recommended) */}
           <div className="relative flex flex-col justify-between rounded-3xl border-2 border-[#0066FF] bg-white p-7 shadow-xl shadow-[#0066FF]/10 dark:bg-slate-900">
-            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-[#0066FF] px-4 py-1 text-[11px] font-black text-white shadow-md">
-              Most Popular Choice
-            </div>
             <div>
               <div className="flex items-center justify-between">
                 <span className="font-display text-lg font-bold text-slate-900 dark:text-white">
                   Professional Team
                 </span>
-                <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#0066FF] dark:bg-blue-950/60 dark:text-sky-300">
-                  Full Power
+                <span className="text-xs font-bold text-[#0066FF] dark:text-sky-400">
+                  Most Popular
                 </span>
               </div>
               <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
@@ -1099,13 +1213,17 @@ export function LandingPage({
               </p>
               <div className="mt-6 flex items-baseline gap-1 border-b border-slate-100 pb-6 dark:border-slate-800">
                 <span className="font-display text-4xl font-black text-slate-900 dark:text-white">
-                  $29
+                  ${billingCycle === 'annual' ? pricing.proAnnual : pricing.proMonthly}
                 </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">/ month</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {billingCycle === 'annual'
+                    ? `/ month (billed $${pricing.proAnnual * 12}/yr)`
+                    : '/ month'}
+                </span>
               </div>
               <div className="mt-4 flex items-center gap-2 rounded-xl bg-blue-50 p-2.5 text-xs font-semibold text-[#0066FF] dark:bg-blue-950/60 dark:text-sky-300">
                 <Zap className="h-4 w-4 text-[#0066FF]" />
-                <span>10,000 documents / month</span>
+                <span>{pricing.proDocs.toLocaleString()} documents / month</span>
               </div>
               <ul className="mt-6 space-y-3 text-xs text-slate-600 dark:text-slate-300">
                 <li className="flex items-start gap-2.5">
@@ -1147,7 +1265,7 @@ export function LandingPage({
                 <span className="font-display text-lg font-bold text-slate-900 dark:text-white">
                   Enterprise Elite
                 </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   Dedicated
                 </span>
               </div>
@@ -1156,13 +1274,21 @@ export function LandingPage({
               </p>
               <div className="mt-6 flex items-baseline gap-1 border-b border-slate-100 pb-6 dark:border-slate-800">
                 <span className="font-display text-4xl font-black text-slate-900 dark:text-white">
-                  $99
+                  ${billingCycle === 'annual' ? pricing.enterpriseAnnual : pricing.enterpriseMonthly}
                 </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">/ month</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {billingCycle === 'annual'
+                    ? `/ month (billed $${pricing.enterpriseAnnual * 12}/yr)`
+                    : '/ month'}
+                </span>
               </div>
               <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 p-2.5 text-xs font-semibold text-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
                 <Zap className="h-4 w-4 text-[#0066FF]" />
-                <span>Unlimited documents & volume</span>
+                <span>
+                  {pricing.enterpriseDocs >= 100000
+                    ? 'Unlimited documents & volume'
+                    : `${pricing.enterpriseDocs.toLocaleString()} documents / month`}
+                </span>
               </div>
               <ul className="mt-6 space-y-3 text-xs text-slate-600 dark:text-slate-300">
                 <li className="flex items-start gap-2.5">
@@ -1194,8 +1320,62 @@ export function LandingPage({
           </div>
         </div>
       </section>
+      )}
+
+      {/* 6B. DYNAMIC FAQ ACCORDION SECTION */}
+      {hp.sections.showFaqSection && (hp.faqs?.length ?? 0) > 0 && (
+        <section id="faq" className="mx-auto max-w-[1000px] px-4 pb-20 pt-4 sm:px-6">
+          <div className="text-center">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0066FF] dark:text-sky-400">
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>Frequently Asked Questions</span>
+            </div>
+
+            <h2 className="mt-2 font-display text-3xl font-black tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+              Everything You Need to <span className="text-[#0066FF]">Know</span>
+            </h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+              Answers on supported file formats, 1,000+ page PDFs, math auditing, and AI security.
+            </p>
+          </div>
+
+          <div className="mt-10 space-y-3">
+            {hp.faqs.map((faq, idx) => {
+              const isOpen = openFaqIndex === idx;
+              return (
+                <div
+                  key={`${faq.question}-${idx}`}
+                  className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white transition-colors dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
+                  >
+                    <span className="font-display text-sm font-bold text-slate-900 dark:text-white sm:text-base">
+                      {faq.question}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-[#0066FF]' : ''
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="border-t border-slate-100 px-5 py-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300 sm:text-sm">
+                      {faq.answer}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 7. "READY TO TRANSFORM YOUR DOCUMENT WORKFLOW?" (Earth Horizon Cyber Banner) */}
+      {hp.sections.showGlobalCtaBanner && (
       <section className="mx-auto max-w-[1360px] px-4 pb-20 sm:px-6">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#030A1C] via-[#06153B] to-[#0D2E7C] p-8 text-white shadow-2xl sm:p-12">
           {/* Earth Horizon Image Backdrop with Neural Cyber Grid (Exact match to Mockup) */}
@@ -1216,7 +1396,7 @@ export function LandingPage({
                 Ready to Transform Your Document Workflow?
               </h2>
               <p className="mt-2.5 text-xs leading-relaxed text-slate-300 sm:text-sm">
-                Join thousands of businesses using BK ScanAI for smarter, faster and error-free
+                Join thousands of businesses using {hp.siteName} for smarter, faster and error-free
                 document processing.
               </p>
             </div>
@@ -1224,7 +1404,7 @@ export function LandingPage({
             {/* White Pill Button: "Get Started Free ➔" */}
             <button
               type="button"
-              onClick={() => onEnterDashboard('upload')}
+              onClick={() => (user ? onEnterDashboard('upload') : openAuth('signup'))}
               className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-xs font-bold text-[#0066FF] shadow-xl shadow-black/25 transition-all hover:bg-slate-100 whitespace-nowrap shrink-0"
             >
               <span>Get Started Free</span>
@@ -1233,6 +1413,7 @@ export function LandingPage({
           </div>
         </div>
       </section>
+      )}
 
       {/* 8. FOOTER (Deep Obsidian / Black Navy Matching Reference Image) */}
       <footer className="border-t border-white/10 bg-[#03081A] py-14 text-slate-300">
@@ -1240,7 +1421,15 @@ export function LandingPage({
           {/* Column 1: Brand & Tagline */}
           <div className="lg:col-span-3">
             <BkLogo size={32} lightText />
-            <p className="mt-3 text-xs text-slate-400">Extract. Validate. Compare. Search.</p>
+            <p className="mt-3 text-xs text-slate-400">{effectiveTagline}</p>
+            {hp.supportEmail && (
+              <a
+                href={`mailto:${hp.supportEmail}`}
+                className="mt-2 inline-block text-xs font-medium text-sky-400 hover:underline"
+              >
+                {hp.supportEmail}
+              </a>
+            )}
           </div>
 
           {/* Column 2: Product */}
@@ -1344,31 +1533,35 @@ export function LandingPage({
 
           {/* Column 5: Stay Updated (Input with blue arrow button + Social icons) */}
           <div className="lg:col-span-3">
-            <div className="text-xs font-bold text-white">Stay Updated</div>
-            <p className="mt-1.5 text-xs text-slate-400">Get the latest updates and insights.</p>
+            {hp.sections.showFooterNewsletter && (
+              <>
+                <div className="text-xs font-bold text-white">Stay Updated</div>
+                <p className="mt-1.5 text-xs text-slate-400">Get the latest updates and insights.</p>
 
-            {/* Newsletter Input with Integrated Blue Arrow Button */}
-            <form onSubmit={handleNewsletter} className="relative mt-3">
-              <input
-                type="email"
-                value={newsletterEmail}
-                onChange={(e) => setNewsletterEmail(e.target.value)}
-                placeholder="Enter your email"
-                aria-label="Email address"
-                className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 pl-3.5 pr-12 text-xs text-white placeholder:text-slate-500 focus:border-[#0066FF] focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="absolute right-1.5 top-1.5 flex h-7 w-8 items-center justify-center rounded-lg bg-[#0066FF] text-white transition-colors hover:bg-[#0052D6]"
-                aria-label="Submit newsletter"
-              >
-                <ArrowRight className="h-3.5 w-3.5 stroke-[2.5]" />
-              </button>
-            </form>
-            {newsletterSuccess && (
-              <div className="mt-2 text-[11px] text-[#00E5FF]">
-                Thank you! You are subscribed to BK ScanAI releases.
-              </div>
+                {/* Newsletter Input with Integrated Blue Arrow Button */}
+                <form onSubmit={handleNewsletter} className="relative mt-3">
+                  <input
+                    type="email"
+                    value={newsletterEmail}
+                    onChange={(e) => setNewsletterEmail(e.target.value)}
+                    placeholder="Enter your email"
+                    aria-label="Email address"
+                    className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 pl-3.5 pr-12 text-xs text-white placeholder:text-slate-500 focus:border-[#0066FF] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="absolute right-1.5 top-1.5 flex h-7 w-8 items-center justify-center rounded-lg bg-[#0066FF] text-white transition-colors hover:bg-[#0052D6]"
+                    aria-label="Submit newsletter"
+                  >
+                    <ArrowRight className="h-3.5 w-3.5 stroke-[2.5]" />
+                  </button>
+                </form>
+                {newsletterSuccess && (
+                  <div className="mt-2 text-[11px] text-[#00E5FF]">
+                    Thank you! You are subscribed to BK ScanAI releases.
+                  </div>
+                )}
+              </>
             )}
 
             {/* Social Icons Row: YouTube, LinkedIn, GitHub, X (Twitter) */}
@@ -1430,7 +1623,7 @@ export function LandingPage({
 
         {/* Bottom Legal & Language Bar (Matching Mockup) */}
         <div className="mx-auto mt-10 flex max-w-[1360px] flex-wrap items-center justify-between gap-4 border-t border-white/10 px-4 pt-6 text-xs text-slate-400 sm:px-6">
-          <div>© 2026 BK ScanAI. All rights reserved.</div>
+          <div>{hp.footerCopyright || '© 2026 BK ScanAI. All rights reserved.'}</div>
 
           <div className="flex items-center gap-6">
             <button
@@ -1575,18 +1768,25 @@ export function LandingPage({
                 {
                   id: 'starter',
                   name: 'Starter',
-                  price: '$0',
+                  price: `$${pricing.starterMonthly}`,
                   sub: 'Free forever for pilots',
-                  features: ['500 documents / month', 'PDF & Images OCR', 'Standard REST API'],
+                  features: [
+                    `${pricing.starterDocs.toLocaleString()} documents / month`,
+                    'PDF & Images OCR',
+                    'Standard REST API',
+                  ],
                 },
                 {
                   id: 'pro',
                   name: 'Professional',
-                  price: '$29',
-                  sub: 'per month',
+                  price: `$${billingCycle === 'annual' ? pricing.proAnnual : pricing.proMonthly}`,
+                  sub:
+                    billingCycle === 'annual'
+                      ? `per month ($${pricing.proAnnual * 12}/yr)`
+                      : 'per month',
                   popular: true,
                   features: [
-                    '10,000 documents / month',
+                    `${pricing.proDocs.toLocaleString()} documents / month`,
                     '1000+ page chunked PDFs',
                     'PDF ↔ Excel Cross-Check',
                     'Cloud SQL PostgreSQL sync',
@@ -1595,10 +1795,17 @@ export function LandingPage({
                 {
                   id: 'enterprise',
                   name: 'Enterprise',
-                  price: '$99',
-                  sub: 'per month',
+                  price: `$${
+                    billingCycle === 'annual' ? pricing.enterpriseAnnual : pricing.enterpriseMonthly
+                  }`,
+                  sub:
+                    billingCycle === 'annual'
+                      ? `per month ($${pricing.enterpriseAnnual * 12}/yr)`
+                      : 'per month',
                   features: [
-                    'Unlimited volume',
+                    pricing.enterpriseDocs >= 100000
+                      ? 'Unlimited volume'
+                      : `${pricing.enterpriseDocs.toLocaleString()} documents / month`,
                     'Custom SLA & dedicated OCR',
                     'On-premise / VPC deployment',
                     'Dedicated engineer support',
@@ -1677,7 +1884,7 @@ export function LandingPage({
                 { title: 'PDF ↔ Excel Cross-Check', tab: 'cross_verify' as NavTab },
                 { title: 'Semantic Vector Retrieval', tab: 'search' as NavTab },
                 { title: 'Cloud SQL PostgreSQL Sync', tab: 'analytics' as NavTab },
-                { title: 'Workshop CMS Admin', tab: 'settings' as NavTab },
+                { title: 'Multi-Provider AI Failover', tab: 'analytics' as NavTab },
               ].map((feat) => (
                 <button
                   key={feat.title}
@@ -1771,13 +1978,17 @@ export function LandingPage({
                 <span>Validation Rule Engine & Math Rules</span>
                 <ArrowRight className="h-3.5 w-3.5 text-[#0066FF]" />
               </button>
-              <a
-                href="/ws-admin/"
-                className="flex w-full items-center justify-between rounded-xl bg-white/5 p-3 hover:bg-white/10 text-sky-300"
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModal(null);
+                  onEnterDashboard('cross_verify');
+                }}
+                className="flex w-full items-center justify-between rounded-xl bg-white/5 p-3 hover:bg-white/10"
               >
-                <span>Workshop CMS Management Console</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </a>
+                <span>PDF ↔ Excel Cross-Verification Guide</span>
+                <ArrowRight className="h-3.5 w-3.5 text-[#0066FF]" />
+              </button>
             </div>
           </div>
         </div>
@@ -1895,12 +2106,15 @@ export function LandingPage({
         isOpen={authModalOpen}
         initialMode={authModalMode}
         onClose={() => setAuthModalOpen(false)}
-        onGoogleSignIn={signInWithGoogle}
+        onGoogleSignIn={async () => {
+          await signInWithGoogle();
+        }}
         onSuccessAuth={() => {
           setAuthModalOpen(false);
           onEnterDashboard('dashboard');
         }}
       />
     </div>
+    </MotionConfig>
   );
 }

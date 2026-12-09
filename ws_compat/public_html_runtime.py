@@ -1045,15 +1045,35 @@ def proxy_project_request(
     p_cfg = get_project_config(project_rel)
     port = int(p_cfg.get("proxy_port", 0) or 0)
     pid = int(p_cfg.get("pid", 0) or 0)
+    is_api = subpath.lstrip("/").startswith("api/")
     if not (3100 <= port <= 3999):
-        return None
-    if not _is_pid_running(pid):
-        # Verify if service is still listening directly on localhost port (e.g., restarted worker)
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.35):
-                pass
-        except OSError:
+        if project_rel == "bk-scanai" and is_api:
+            port = 3101
+        else:
             return None
+
+    if not _is_pid_running(pid) or not _is_port_bound(port):
+        if project_rel == "bk-scanai" and is_api:
+            # Wait briefly for bk-scanai background startup so API requests do not fail or fall back to HTML
+            deadline = time.time() + 5.0
+            while time.time() < deadline:
+                if _is_port_bound(port):
+                    break
+                time.sleep(0.15)
+            if not _is_port_bound(port):
+                return (
+                    503,
+                    "application/json; charset=utf-8",
+                    json.dumps({"ok": False, "error": "Service is starting up, please retry."}),
+                    {"Cache-Control": "no-store"},
+                )
+        elif not _is_pid_running(pid):
+            # Verify if service is still listening directly on localhost port (e.g., restarted worker)
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.25):
+                    pass
+            except OSError:
+                return None
 
     qs_parts = []
     for k, v in query.items():
@@ -1114,9 +1134,9 @@ def proxy_project_request(
         return he.code, he.headers.get("Content-Type", "text/html; charset=utf-8"), he.read(), {"Cache-Control": "no-store"}
     except Exception as exc:
         # While bk-scanai is booting, let static dist/index.html serve non-API routes smoothly
-        if project_rel == "bk-scanai" and not subpath.lstrip("/").startswith("api/"):
+        if project_rel == "bk-scanai" and not is_api:
             return None
-        return 502, "text/plain; charset=utf-8", f"App Proxy 502 Bad Gateway: {exc}", {}
+        return 502, "application/json; charset=utf-8", json.dumps({"ok": False, "error": f"App Proxy 502 Bad Gateway: {exc}"}), {"Cache-Control": "no-store"}
 
 
 def _is_port_bound(port: int) -> bool:
@@ -1168,7 +1188,7 @@ def ensure_bk_scanai_running(cms_port: int = 3000, force_restart: bool = False) 
         })
 
     is_prod = os.environ.get("NODE_ENV", "").lower() == "production" and (proj_dir / "dist" / "index.html").is_file()
-    desired_cmd = "npm run start" if is_prod else "npm run dev"
+    desired_cmd = "node server.ts" if is_prod else "npm run dev"
 
     p_cfg = get_project_config("bk-scanai")
     target_port = int(p_cfg.get("proxy_port", 3101) or 3101)
