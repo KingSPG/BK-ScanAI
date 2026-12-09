@@ -2713,12 +2713,19 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
 const isEntrypoint = (() => {
   if (!process.argv[1] || !import.meta.filename) return false;
   try {
+    const realArgv1 = fs.realpathSync(path.resolve(process.argv[1]));
+    const realFilename = fs.realpathSync(path.resolve(import.meta.filename));
     return (
-      fs.realpathSync(path.resolve(process.argv[1])) ===
-      fs.realpathSync(path.resolve(import.meta.filename))
+      realArgv1 === realFilename ||
+      realArgv1.endsWith('server.ts') ||
+      realArgv1.endsWith('server.js')
     );
   } catch {
-    return path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
+    return (
+      path.resolve(process.argv[1]) === path.resolve(import.meta.filename) ||
+      process.argv[1].endsWith('server.ts') ||
+      process.argv[1].endsWith('server.js')
+    );
   }
 })();
 
