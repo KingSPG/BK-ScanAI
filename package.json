@@ -5,7 +5,7 @@
   "scripts": {
     "postinstall": "npm --prefix public_html/bk-scanai install --no-audit --no-fund",
     "dev": "PORT=3000 DISABLE_HMR=true npm --prefix public_html/bk-scanai run dev",
-    "start": "PORT=3000 NODE_ENV=production npm --prefix public_html/bk-scanai run start",
+    "start": "PORT=${PORT:-3000} NODE_ENV=production npm --prefix public_html/bk-scanai run start",
     "build": "npm --prefix public_html/bk-scanai run build",
     "lint": "npm --prefix public_html/bk-scanai run lint",
     "test": "npm --prefix public_html/bk-scanai test"

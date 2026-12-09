@@ -6,7 +6,6 @@ try {
 import express from 'express';
 import path from 'node:path';
 import multer from 'multer';
-import { createServer as createViteServer } from 'vite';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -121,7 +120,7 @@ import type {
   UserStatus,
 } from './src/types.ts';
 
-const PORT = Number(process.env.APP_PORT || process.env.DEFAULT_APP_PORT || process.env.PORT || 3000);
+const PORT = Number(process.env.PORT) || Number(process.env.APP_PORT) || Number(process.env.DEFAULT_APP_PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 const WORKSHOP_PORT = Number(process.env.WORKSHOP_PORT || 3200);
 const WORKSHOP_HOST = '127.0.0.1';
@@ -143,44 +142,68 @@ function resolveWorkshopRoot(): string | null {
 const WORKSHOP_ROOT = resolveWorkshopRoot();
 let workshopChild: ChildProcess | null = null;
 let workshopStopping = false;
+let workshopUnavailable = false;
+let workshopRestartCount = 0;
 
 function ensureWorkshopRunning(): void {
-  if (!WORKSHOP_ROOT || workshopChild || workshopStopping) return;
+  if (!WORKSHOP_ROOT || workshopChild || workshopStopping || workshopUnavailable) return;
   const pythonBin = process.env.WORKSHOP_PYTHON_BIN || 'python3';
   const bridgeSecret = getWorkshopBridgeSecret();
-  const child = spawn(
-    pythonBin,
-    ['manage.py', 'runserver', `${WORKSHOP_HOST}:${WORKSHOP_PORT}`],
-    {
-      cwd: WORKSHOP_ROOT,
-      env: {
-        ...process.env,
-        PYTHONUNBUFFERED: '1',
-        BK_SCANAI_PORT: String(PORT),
-        WORKSHOP_ADMIN_BRIDGE_SECRET: bridgeSecret,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }
-  );
-  workshopChild = child;
+  try {
+    const child = spawn(
+      pythonBin,
+      ['manage.py', 'runserver', `${WORKSHOP_HOST}:${WORKSHOP_PORT}`],
+      {
+        cwd: WORKSHOP_ROOT,
+        env: {
+          ...process.env,
+          PYTHONUNBUFFERED: '1',
+          BK_SCANAI_PORT: String(PORT),
+          WORKSHOP_ADMIN_BRIDGE_SECRET: bridgeSecret,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }
+    );
+    workshopChild = child;
 
-  child.stdout?.on('data', (chunk: Buffer) => {
-    const line = chunk.toString('utf8').trim();
-    if (line) console.log(`[ws-admin] ${line}`);
-  });
-  child.stderr?.on('data', (chunk: Buffer) => {
-    const line = chunk.toString('utf8').trim();
-    if (line) console.error(`[ws-admin] ${line}`);
-  });
-  child.on('exit', (code, signal) => {
-    workshopChild = null;
-    if (!workshopStopping) {
+    child.on('error', (err: NodeJS.ErrnoException) => {
+      workshopChild = null;
+      if (err.code === 'ENOENT') {
+        workshopUnavailable = true;
+        console.warn(`[ws-admin] "${pythonBin}" not found — Workshop CMS proxy disabled in this runtime.`);
+      } else {
+        console.warn(`[ws-admin] spawn error (${err.code || 'UNKNOWN'}): ${err.message}`);
+      }
+    });
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      workshopRestartCount = 0;
+      const line = chunk.toString('utf8').trim();
+      if (line) console.log(`[ws-admin] ${line}`);
+    });
+    child.stderr?.on('data', (chunk: Buffer) => {
+      const line = chunk.toString('utf8').trim();
+      if (line) console.error(`[ws-admin] ${line}`);
+    });
+    child.on('exit', (code, signal) => {
+      workshopChild = null;
+      if (workshopStopping || workshopUnavailable) return;
+      workshopRestartCount += 1;
+      if (workshopRestartCount > 5) {
+        workshopUnavailable = true;
+        console.warn('[ws-admin] exceeded max restart attempts; disabling Workshop CMS auto-restart.');
+        return;
+      }
       console.warn(`[ws-admin] exited (code=${code}, signal=${signal}); restarting in 1.5s`);
       setTimeout(() => {
         ensureWorkshopRunning();
       }, 1500);
-    }
-  });
+    });
+  } catch (err) {
+    workshopChild = null;
+    workshopUnavailable = true;
+    console.warn('[ws-admin] failed to launch Workshop CMS:', err instanceof Error ? err.message : err);
+  }
 }
 
 const shutdownWorkshop = () => {
@@ -230,6 +253,12 @@ function isWorkshopPath(urlPath: string): boolean {
 }
 
 function proxyToWorkshop(req: express.Request, res: express.Response, attempt = 0): void {
+  if (workshopUnavailable) {
+    res.status(503).json({
+      error: 'Workshop CMS Python runtime is unavailable in this container environment.',
+    });
+    return;
+  }
   const headers: Record<string, string | string[] | undefined> = { ...req.headers };
   headers['x-forwarded-host'] = req.headers.host || `127.0.0.1:${PORT}`;
   headers['x-forwarded-proto'] = req.protocol || 'http';
@@ -351,7 +380,7 @@ function checkFeatureAccess(
 
 export async function createAppServer(options?: { skipVite?: boolean }) {
   if (!options?.skipVite) {
-    ensureWorkshopRunning();
+    setImmediate(() => ensureWorkshopRunning());
   }
 
   const app = express();
@@ -2653,12 +2682,23 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
 
   if (!options?.skipVite) {
     if (IS_PROD) {
-      const distDir = path.resolve(process.cwd(), 'dist');
-      app.use(express.static(distDir));
-      app.get('/{*splat}', (_req, res) => {
-        res.sendFile(path.join(distDir, 'index.html'));
-      });
+      const candidateDist = path.resolve(import.meta.dirname, 'dist');
+      const distDir = fs.existsSync(candidateDist)
+        ? candidateDist
+        : path.resolve(process.cwd(), 'dist');
+      if (fs.existsSync(distDir)) {
+        app.use(express.static(distDir));
+        app.get('/{*splat}', (_req, res) => {
+          const indexFile = path.join(distDir, 'index.html');
+          if (fs.existsSync(indexFile)) {
+            res.sendFile(indexFile);
+          } else {
+            res.status(503).send('Application build missing. Run npm run build.');
+          }
+        });
+      }
     } else {
+      const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         server: { middlewareMode: true },
         appType: 'spa',
@@ -2670,12 +2710,27 @@ Software Licenses,LIC-7719,Atlassian & JetBrains,2026-11-15,1950.00,0.00,Approve
   return app;
 }
 
-if (true) {
-  createAppServer().then((app) => {
-    app.listen(PORT, '0.0.0.0', () => {
-      console.log(`DocIntel server running at http://localhost:${PORT}`);
+const isEntrypoint = (() => {
+  if (!process.argv[1] || !import.meta.filename) return false;
+  try {
+    return (
+      fs.realpathSync(path.resolve(process.argv[1])) ===
+      fs.realpathSync(path.resolve(import.meta.filename))
+    );
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
+  }
+})();
+
+if (isEntrypoint) {
+  createAppServer()
+    .then((app) => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`DocIntel server running at http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start server:', err);
+      process.exit(1);
     });
-  }).catch((err) => {
-    console.error('Failed to start server:', err);
-  });
 }
